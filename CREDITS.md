@@ -632,6 +632,9 @@ This file is made by `npm run credits`. It lists what ships inside the app on an
 
 ## Licence texts
 
+These name their licence but come without its text, which is behind their links above:
+alloc-stdlib, block2, cesu8, clipboard-win, dispatch2, dlopen2, dlopen2_derive, gloo-timers, jni, jni-macros, jni-sys-macros, ndk, ndk-context, ndk-sys, objc2, objc2-app-kit, objc2-cloud-kit, objc2-core-data, objc2-core-foundation, objc2-core-graphics, objc2-core-image, objc2-core-location, objc2-core-services, objc2-core-text, objc2-encode, objc2-exception-helper, objc2-foundation, objc2-quartz-core, objc2-ui-kit, objc2-uniform-type-identifiers, objc2-user-notifications, objc2-web-kit, r-efi, rustls-platform-verifier-android, selectors, webview2-com, webview2-com-macros, webview2-com-sys, winapi-i686-pc-windows-gnu, winapi-x86_64-pc-windows-gnu.
+
 ### @floating-ui/core, @floating-ui/dom, @floating-ui/react-dom, @floating-ui/utils
 
 ~~~~text

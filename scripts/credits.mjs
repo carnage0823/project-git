@@ -2,7 +2,7 @@
 // Run `npm run credits` after adding or updating a dependency.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 
 const run = (program, ...args) =>
   execFileSync(program, args, { encoding: "utf8", maxBuffer: 1 << 28 });
@@ -83,6 +83,8 @@ const texts = [...users]
   .map(([text, names]) => `### ${[...new Set(names)].join(", ")}\n\n~~~~text\n${text}\n~~~~`)
   .join("\n\n");
 
+const missing = [...web, ...rust].filter((item) => item.texts.length === 0);
+
 writeFileSync(
   "CREDITS.md",
   `# Credits
@@ -107,11 +109,10 @@ ${list(rust)}
 
 ## Licence texts
 
+These name their licence but come without its text, which is behind their links above:
+${[...new Set(missing.map(({ name }) => name))].join(", ")}.
+
 ${texts}
 `,
 );
-const missing = [...web, ...rust].filter((item) => item.texts.length === 0);
 console.log(`${web.length + rust.length} listed, ${users.size} different licence texts.`);
-console.log(
-  `No text in the package: ${missing.map(({ name, licence }) => `${basename(name)} (${licence})`).join(", ")}`,
-);
