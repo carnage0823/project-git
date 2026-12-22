@@ -92,6 +92,86 @@ pub(super) fn plan_upload(
     .ready())
 }
 
+/// Makes a project on GitHub for one that has no online copy, and uploads the open branch.
+pub(super) fn plan_publish(
+    repository: &Repository,
+    accounts: &dyn Accounts,
+    account: &str,
+    name: &str,
+    private: bool,
+) -> Result<Plan> {
+    if repository.has_remote()? {
+        return Err(invalid("This project is already connected to an online copy."));
+    }
+    let Head::Branch { name: branch } = repository.head()? else {
+        return Err(invalid("Commit something on a branch first."));
+    };
+    // GitHub would quietly change other names, and then the address would be a different one.
+    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
+    if name.is_empty()
+        || name.len() > 100
+        || !name.chars().all(plain)
+        || matches!(name, "." | "..")
+        || name.ends_with(".git")
+    {
+        return Err(invalid(
+            "Use only letters, numbers, dots, dashes and underscores in the name.",
+        ));
+    }
+    let account = accounts
+        .find(account)
+        .ok_or_else(|| invalid("That account is not signed in on this computer."))?;
+    let address = format!("https://github.com/{}/{name}.git", account.login);
+    let source = full_name(&branch);
+    let count = repository.ask(&["rev-list", "--count", &source])?;
+    let mut what_happens = vec![
+        format!(
+            "A new project called “{name}” will be made on GitHub, in your “{}” account ({}).",
+            account.label, account.login
+        ),
+        if private {
+            "Only you, and people you invite there, can see it.".into()
+        } else {
+            "Everyone on the internet can see it, with all of its history.".into()
+        },
+        format!("{} from “{branch}” will be uploaded to it.", commits(&count)),
+        format!(
+            "This project will use that account from now on. New commits here will be from {}, {}.",
+            account.name, account.email
+        ),
+    ];
+    if !repository.changes()?.is_empty() {
+        what_happens.push("Changes that aren't committed yet are not uploaded.".into());
+    }
+    let mut cautions = repository.worries_about_commits(&[&source])?;
+    cautions.push("This can't be undone from here. You can delete the project on GitHub.".into());
+
+    let mut steps =
+        vec![Step::MakeOnline { account: account.id.clone(), name: name.into(), private }];
+    let settings =
+        [(SETTING, &account.id), ("user.name", &account.name), ("user.email", &account.email)];
+    steps.extend(settings.map(|(setting, value)| {
+        Step::git(&["config", "--local", "--replace-all", setting, value])
+    }));
+    steps.push(Step::git(&["remote", "add", "origin", &address]));
+    let route = format!("{source}:{source}");
+    steps.push(Step::Online(owned(&["push", "--quiet", "--set-upstream", "--", "origin", &route])));
+    Ok(Plan {
+        preview: Preview {
+            title: "Put this project on GitHub".into(),
+            what_happens,
+            cautions,
+            can_undo: false,
+            ..Preview::default()
+        },
+        done: format!("“{name}” is on GitHub now."),
+        undo: None,
+        steps,
+        changes_files: false,
+    }
+    .ready())
+}
+
 /// The online copy and full name of the branch there that a branch is linked to.
 pub(super) fn route(repository: &Repository, name: &str) -> Result<(String, String)> {
     let format = "--format=%(upstream:remotename)%00%(upstream:remoteref)";

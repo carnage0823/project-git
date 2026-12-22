@@ -34,6 +34,8 @@ pub struct Access {
 pub trait Accounts: Send + Sync {
     fn find(&self, id: &str) -> Option<Account>;
     fn access(&self, id: &str) -> Result<Access>;
+    /// Makes an empty online project. Fails without changing anything if the name is taken.
+    fn make_project(&self, id: &str, name: &str, private: bool) -> Result<()>;
 }
 
 /// For when there are none.
@@ -46,6 +48,10 @@ impl Accounts for NoAccounts {
 
     fn access(&self, _: &str) -> Result<Access> {
         Err(Error::new(ErrorKind::SignedOut, "This account is not signed in on this computer."))
+    }
+
+    fn make_project(&self, id: &str, _: &str, _: bool) -> Result<()> {
+        self.access(id).map(|_| ())
     }
 }
 

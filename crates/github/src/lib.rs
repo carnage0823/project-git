@@ -146,6 +146,10 @@ impl Accounts for AccountStore {
         let account = self.find(id).ok_or_else(signed_out)?;
         Ok(Access { token: self.vault.read(id)?, login: account.login, ssh_key: account.ssh_key })
     }
+
+    fn make_project(&self, id: &str, name: &str, private: bool) -> Result<()> {
+        self.github.make_project(&self.vault.read(id)?, name, private)
+    }
 }
 
 /// `owner/name` from any form of GitHub address.

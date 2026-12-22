@@ -119,6 +119,30 @@ impl GitHub {
         }
     }
 
+    pub(crate) fn make_project(&self, token: &str, name: &str, private: bool) -> Result<()> {
+        let answer = self
+            .agent
+            .post(format!("{}/user/repos", self.api))
+            .header("Accept", "application/vnd.github+json")
+            .header("Authorization", format!("Bearer {token}"))
+            .send_json(serde_json::json!({ "name": name, "private": private }))
+            .map_err(offline)?;
+        match answer.status().as_u16() {
+            201 => Ok(()),
+            422 => Err(Error::new(
+                ErrorKind::InvalidInput,
+                format!(
+                    "GitHub did not accept “{name}”. You may already have a project with that name there."
+                ),
+            )),
+            403 | 404 => Err(Error::new(
+                ErrorKind::NoAccess,
+                "This account's token may not make projects. Sign in again with a token that has the “repo” permission.",
+            )),
+            _ => read::<serde_json::Value>(answer).map(|_| ()),
+        }
+    }
+
     fn get(&self, token: &str, path: &str) -> Result<Response<Body>> {
         self.agent
             .get(format!("{}{path}", self.api))

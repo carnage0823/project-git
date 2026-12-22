@@ -12,6 +12,7 @@ The app has no server, no account of its own, and collects no usage data. It goe
 | You start your own agent in the panel | Its provider, as in any terminal. This app sends nothing | Whatever the agent decides to read, under your agreement with its provider |
 | You add or test an AI key | That provider | The key |
 | You add a GitHub account, or the app checks which account can see a project | `api.github.com` | That account's token and the project's name |
+| You put a project on GitHub | `api.github.com`, then `github.com` | The token, the name, whether it is private, and the commits of the open branch |
 
 ## Where secrets are kept
 

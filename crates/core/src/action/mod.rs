@@ -80,6 +80,12 @@ pub enum Action {
     Connect {
         address: String,
     },
+    /// Makes a project on GitHub, connects to it, and uploads the open branch.
+    Publish {
+        account: String,
+        name: String,
+        private: bool,
+    },
     Commit {
         message: String,
         paths: Vec<String>,
@@ -351,6 +357,12 @@ enum Step {
     MayClash(Vec<String>),
     /// A Git command that talks to the online copy as the project's account.
     Online(Vec<String>),
+    /// Makes an empty project in an online account.
+    MakeOnline {
+        account: String,
+        name: String,
+        private: bool,
+    },
     /// A step of a search. Git reports "only skipped versions are left" as a failure.
     Search(Vec<String>),
     /// Replaces the commits after `base`, up to `head`, by one with the same contents.
@@ -405,6 +417,10 @@ impl Step {
                     None => format!("delete {name}"),
                 }
             }
+            Self::MakeOnline { name, private, .. } => {
+                let kind = if *private { "private" } else { "public" };
+                format!("make a {kind} project on GitHub: {name}")
+            }
             Self::Delete(paths) => format!("delete\n  {}", paths.join("\n  ")),
             Self::Join { head, base, message } => {
                 let parent = base.as_ref().map(|base| format!(" -p {base}")).unwrap_or_default();
@@ -417,6 +433,9 @@ impl Step {
 
     fn run(&self, repository: &Repository, accounts: &dyn Accounts) -> Result<()> {
         match self {
+            Self::MakeOnline { account, name, private } => {
+                accounts.make_project(account, name, *private)?;
+            }
             Self::Git { arguments, input } => {
                 let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
                 let extra = Extra { input: input.as_deref(), ..Extra::default() };
@@ -752,6 +771,9 @@ impl ActionDesk {
                     settings::plan_set_identity(repository, name, email)
                 }
                 Action::Connect { address } => settings::plan_connect(repository, address),
+                Action::Publish { account, name, private } => {
+                    sync::plan_publish(repository, &*self.accounts, account, name, *private)
+                }
                 Action::Commit { message, paths } => {
                     commit::plan_commit(repository, message, paths)
                 }

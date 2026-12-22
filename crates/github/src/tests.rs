@@ -41,6 +41,12 @@ fn fake_github() -> GitHub {
                 ("/user", "work-token") => (200, r#"{"id":2,"login":"asha-work","name":null}"#),
                 ("/repos/team/shop", "work-token") => (200, "{}"),
                 ("/repos/team/shop", _) => (404, "{}"),
+                ("/user/repos", "work-token") => (403, "{}"),
+                ("/user/repos", _) => match serde_json::from_slice(&body).unwrap() {
+                    serde_json::Value::Object(asked) if asked["name"] == "taken" => (422, "{}"),
+                    serde_json::Value::Object(asked) if asked["private"] == true => (201, "{}"),
+                    _ => (500, "{}"),
+                },
                 ("/login/device/code", _) => (
                     200,
                     r#"{"device_code":"d","user_code":"AB-12","verification_uri":"https://github.com/login/device","expires_in":900,"interval":5}"#,
@@ -158,4 +164,17 @@ fn a_damaged_list_is_set_aside_instead_of_blocking_the_app() {
     fs::write(&file, "{ not json").unwrap();
     assert!(store(&file).list().is_empty());
     assert_eq!(fs::read_to_string(folder.path().join("accounts.damaged")).unwrap(), "{ not json");
+}
+
+#[test]
+fn makes_a_project_and_explains_why_it_could_not() {
+    let folder = tempfile::tempdir().unwrap();
+    let accounts = store(&folder.path().join("accounts.json"));
+    accounts.add("Personal", "asha-token").unwrap();
+    accounts.add("Work", "work-token").unwrap();
+    accounts.make_project("1", "shop", true).unwrap();
+    let error = accounts.make_project("1", "taken", true).unwrap_err();
+    assert!(error.message.contains("already have"), "{error:?}");
+    assert_eq!(accounts.make_project("2", "shop", true).unwrap_err().kind, ErrorKind::NoAccess);
+    assert_eq!(accounts.make_project("9", "shop", true).unwrap_err().kind, ErrorKind::SignedOut);
 }

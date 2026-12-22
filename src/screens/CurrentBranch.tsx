@@ -13,6 +13,7 @@ import { ago, count, headName, unfinishedText, uploadText } from "../words";
 import { CommitBox } from "./CommitBox";
 import { FolderLabel } from "./FolderLabel";
 import { Meanwhile } from "./Meanwhile";
+import { PutOnline } from "./PutOnline";
 import { ProjectAccount } from "./ProjectAccount";
 import { SearchPanel } from "./SearchPanel";
 
@@ -45,6 +46,10 @@ export function CurrentBranch({ project }: { project: Overview }) {
             Upload
           </Button>
         )}
+        {upload.kind === "noRemote" &&
+          !unfinished &&
+          head.kind === "branch" &&
+          commits.length > 0 && <PutOnline project={project} />}
         {!unfinished && upload.kind === "linked" && upload.behind > 0 && (
           <Button look="primary" onClick={() => propose({ type: "getUpdates" })} disabled={busy}>
             <Download aria-hidden className="size-4" />
@@ -184,7 +189,7 @@ function Connect() {
   return (
     <details className="mt-6 text-sm">
       <summary className="w-fit cursor-pointer rounded text-muted">
-        Connect this project to an online copy
+        Already online somewhere? Connect to it
       </summary>
       <form onSubmit={submit} className="mt-3 flex flex-wrap items-end gap-3">
         <Field

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use branchboard_core::account::{Access, Account, Accounts};
 use branchboard_core::action::{Action, ActionDesk, Requester};
-use branchboard_core::{ErrorKind, Git, Repository, Result};
+use branchboard_core::{Error, ErrorKind, Git, Repository, Result};
 use branchboard_testkit::TestRepo;
 
 struct Work;
@@ -21,6 +21,13 @@ impl Accounts for Work {
 
     fn access(&self, _: &str) -> Result<Access> {
         Ok(Access { token: "secret-token".into(), login: "asha-work".into(), ssh_key: None })
+    }
+
+    fn make_project(&self, _: &str, name: &str, _: bool) -> Result<()> {
+        match name {
+            "taken" => Err(Error::new(ErrorKind::InvalidInput, "taken")),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -156,4 +163,37 @@ fn commits_with_gits_own_default_like_a_terminal_does() {
     repo.git(&["config", "user.useConfigOnly", "true"]);
     assert_eq!(open(&repo).identity().unwrap().email, None);
     assert!(ask().unwrap_err().message.contains("name and email"));
+}
+
+#[test]
+fn puts_a_project_online_in_one_go() {
+    let repo = TestRepo::with_commit();
+    let desk = ActionDesk::default().with_accounts(Arc::new(Work));
+    // Stands in for GitHub, so that nothing leaves this computer.
+    let online = repo.beside("online");
+    let there = online.join("shop.git");
+    repo.git(&["init", "--quiet", "--bare", there.to_str().unwrap()]);
+    let instead = format!("url.{}/.insteadOf", online.display());
+    repo.git(&["config", &instead, "https://github.com/asha-work/"]);
+    let publish = |account: &str, name: &str| {
+        let (account, name) = (account.into(), name.into());
+        act(&desk, &repo, Action::Publish { account, name, private: true })
+    };
+
+    for (account, name) in [("9", "shop"), ("2", ""), ("2", "my shop"), ("2", ".."), ("2", "a/b")] {
+        assert_eq!(publish(account, name).unwrap_err().kind, ErrorKind::InvalidInput, "{name}");
+    }
+    // If GitHub refuses, the project stays as it was.
+    assert!(publish("2", "taken").is_err());
+    assert_eq!(repo.git(&["remote"]), "");
+    assert_eq!(open(&repo).identity().unwrap().account, None);
+
+    assert_eq!(publish("2", "shop").unwrap(), None);
+    let head = repo.git(&["rev-parse", "main"]);
+    assert_eq!(repo.git(&["-C", there.to_str().unwrap(), "rev-parse", "main"]), head);
+    assert_eq!(repo.git(&["rev-parse", "main@{upstream}"]), head);
+    let address = repo.git(&["config", "remote.origin.url"]);
+    assert_eq!(address, "https://github.com/asha-work/shop.git");
+    assert_eq!(open(&repo).identity().unwrap().account.as_deref(), Some("2"));
+    assert!(publish("2", "again").is_err());
 }

@@ -29,7 +29,7 @@ Every command of Git, and whether the app offers it. Made from `src/coverage.jso
 - `push`: Upload, or replace the online copy (Now, Branch page, More)
 - `rebase`: Move a branch onto another (More)
 - `reflog`: Recover lost work (More)
-- `remote`: Connect to an online copy, or disconnect (Now, More)
+- `remote`: Put a project on GitHub, connect to an online copy, or disconnect (Now, More)
 - `reset`: Undo a commit, or go back to an earlier one (Now, History)
 - `restore`: Discard changes, or bring back an old version of a file (Now, History)
 - `revert`: Reverse a commit (History)

@@ -1,5 +1,5 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
 import type { Account, Branch, Overview, Proposal } from "./api";
@@ -448,6 +448,32 @@ test("an agent's message goes into the box, but never over the person's own", as
   expect(box).toHaveValue("Add cart totals");
   expect(calls).not.toContain("propose_action");
   act(() => started?.output.onmessage(new ArrayBuffer(0)));
+});
+
+test("a project that is only on this computer can be put on GitHub", async () => {
+  answers.read_project = () => ({ ...project, upload: { kind: "noRemote" } });
+  answers.list_accounts = () => [work, { ...work, id: "77", label: "Home", login: "home" }];
+  let asked: unknown;
+  mockIPC((command, payload) => {
+    if (command === "propose_action") asked = payload;
+    return answers[command]?.();
+  });
+  const user = await openProject();
+  await user.click(await screen.findByRole("button", { name: "Put on GitHub" }));
+  const form = within(screen.getByRole("form", { name: "Put on GitHub" }));
+  // The account is never guessed, and it is private unless the person says otherwise.
+  expect(form.getByRole("button", { name: "Preview" })).toBeDisabled();
+  await user.selectOptions(screen.getByRole("combobox", { name: "Account" }), "77");
+  const { violations } = await axe.run(document.body, {
+    rules: { "color-contrast": { enabled: false } },
+  });
+  expect(violations.map(({ id }) => id)).toEqual([]);
+  await user.clear(screen.getByLabelText("Name on GitHub"));
+  await user.type(screen.getByLabelText("Name on GitHub"), "shop");
+  await user.click(form.getByRole("button", { name: "Preview" }));
+  await expect
+    .poll(() => asked)
+    .toMatchObject({ action: { type: "publish", account: "77", name: "shop", private: true } });
 });
 
 test("the open branch can be renamed too", async () => {

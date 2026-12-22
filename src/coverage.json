@@ -662,7 +662,7 @@
   {
     "command": "remote",
     "status": "here",
-    "what": "Connect to an online copy, or disconnect",
+    "what": "Put a project on GitHub, connect to an online copy, or disconnect",
     "where": "Now, More"
   },
   {

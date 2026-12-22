@@ -117,6 +117,7 @@ export type Action =
   | { type: "useAccount"; id: string | null }
   | { type: "setIdentity"; name: string; email: string }
   | { type: "connect"; address: string }
+  | { type: "publish"; account: string; name: string; private: boolean }
   | { type: "commit"; message: string; paths: string[] }
   | { type: "upload" }
   | { type: "uploadBranch" | "updateBranch"; name: string }
