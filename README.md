@@ -10,6 +10,8 @@ account, and is free and open source. The name is provisional.
 - Seeing the open branch: changed files, recent commits, and what isn't uploaded yet
 - Browsing other branches and working folders
 - Live updates while you or an AI tool works
+- Browsing and previewing files, and seeing every changed line
+- History with a branch graph, and comparing two branches, including where they would clash
 - Creating and switching branches: preview, approve, undo
 - Light and dark themes
 

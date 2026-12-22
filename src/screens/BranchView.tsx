@@ -1,31 +1,22 @@
-import { useEffect, useState } from "react";
 import * as api from "../api";
-import type { AppError, Branch, Commit, Overview } from "../api";
+import type { Branch, Overview } from "../api";
 import { useStore } from "../store";
 import { Button } from "../ui/Button";
 import { CommitList } from "../ui/CommitList";
 import { Notice } from "../ui/Notice";
 import { Empty, Section } from "../ui/Section";
+import { useLoad } from "../useLoad";
 import { uploadText } from "../words";
 
 /** A branch that is not open in this folder. */
 export function BranchView({ branch, project }: { branch: Branch; project: Overview }) {
   const { busy, propose, openProject } = useStore();
-  const [commits, setCommits] = useState<Commit[] | null>(null);
-  const [error, setError] = useState<AppError | null>(null);
-  const { fullName, commit, openIn } = branch;
+  const { commit, openIn } = branch;
   const { folder } = project;
-
-  useEffect(() => {
-    let current = true;
-    api.readCommits(folder, commit).then(
-      (list) => current && setCommits(list),
-      (reason) => current && setError(api.toAppError(reason)),
-    );
-    return () => {
-      current = false;
-    };
-  }, [folder, commit]);
+  const { value: commits, error } = useLoad(`${folder}
+${commit}`, () =>
+    api.readCommits(folder, commit),
+  );
 
   return (
     <>
@@ -59,7 +50,7 @@ export function BranchView({ branch, project }: { branch: Branch; project: Overv
             {error.message}
           </Notice>
         ) : commits ? (
-          <CommitList key={fullName} commits={commits} />
+          <CommitList folder={folder} commits={commits} />
         ) : (
           <Empty>Loading…</Empty>
         )}

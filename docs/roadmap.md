@@ -40,7 +40,7 @@
 ## Build order for Release 1
 1. *(Done)* App skeleton, design system, action layer, and test repositories covering awkward cases.
 2. *(Done)* Open a project: branches, working folders, status and live refresh.
-3. Files, previews, changes, history and comparisons.
+3. *(Done)* Files, previews, changes, history and comparisons.
 4. Snapshots and undo, before any action that changes files.
 5. GitHub accounts, before upload and get updates.
 6. Everyday actions, Hidden from Git, conflict screen and pre-upload check.

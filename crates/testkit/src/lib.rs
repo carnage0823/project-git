@@ -6,6 +6,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::OnceLock;
 
 use tempfile::TempDir;
 
@@ -218,7 +219,7 @@ impl TestRepo {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new("git")
+        Command::new(program())
             .args(args)
             .current_dir(&self.folder)
             .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -240,6 +241,24 @@ impl TestRepo {
             self.git(&["-C", path(folder), "config", key, value]);
         }
     }
+}
+
+/// The real Git on macOS, because Apple's launcher makes every command slower.
+fn program() -> &'static Path {
+    static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
+    PROGRAM.get_or_init(|| {
+        let output = Command::new("git")
+            .arg("--exec-path")
+            .output()
+            .expect("Git is installed");
+        let folder = String::from_utf8(output.stdout).expect("UTF-8 path");
+        let direct = Path::new(folder.trim_end()).join("git");
+        if cfg!(target_os = "macos") && direct.is_file() {
+            direct
+        } else {
+            "git".into()
+        }
+    })
 }
 
 fn path(path: &Path) -> &str {

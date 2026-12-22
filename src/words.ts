@@ -8,6 +8,21 @@ export const shortId = (id: string) => id.slice(0, 7);
 
 export const lastPart = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 
+export function sizeText(bytes: number): string {
+  if (bytes < 1024) return count(bytes, "byte");
+  const units = ["KB", "MB", "GB"];
+  let size = bytes / 1024;
+  let unit = 0;
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024;
+    unit += 1;
+  }
+  return `${size.toFixed(size < 10 ? 1 : 0)} ${units[unit]}`;
+}
+
+/** `refs/heads/main` as `main`. */
+export const refName = (fullName: string) => fullName.replace(/^refs\/(heads|remotes|tags)\//, "");
+
 export const headName = (head: Head) =>
   head.kind === "branch"
     ? head.name

@@ -1,21 +1,28 @@
 import {
   ArrowRight,
-  FileDiff,
+  ChevronRight,
+  FileDiff as FileEdited,
   FilePlus,
   FileX,
   type LucideIcon,
   TriangleAlert,
 } from "lucide-react";
 import { useState } from "react";
-import type { ChangeKind, FileChange } from "../api";
+import * as api from "../api";
+import type { ChangeKind, DiffSource, FileChange } from "../api";
+import { useStore } from "../store";
+import { useLoad } from "../useLoad";
 import { changeText, count } from "../words";
 import { Button } from "./Button";
+import { DiffView } from "./DiffView";
+import { Notice } from "./Notice";
+import { Empty } from "./Section";
 
 const PAGE = 100;
 
 const looks: Record<ChangeKind, { Icon: LucideIcon; color: string }> = {
   new: { Icon: FilePlus, color: "text-good" },
-  edited: { Icon: FileDiff, color: "text-caution" },
+  edited: { Icon: FileEdited, color: "text-caution" },
   deleted: { Icon: FileX, color: "text-danger" },
   renamed: { Icon: ArrowRight, color: "text-accent" },
   conflicted: { Icon: TriangleAlert, color: "text-danger" },
@@ -24,28 +31,23 @@ const looks: Record<ChangeKind, { Icon: LucideIcon; color: string }> = {
 export function ChangeLabel({ kind }: { kind: ChangeKind }) {
   const { Icon, color } = looks[kind];
   return (
-    <span className={`inline-flex w-22 shrink-0 items-center gap-1.5 text-xs font-medium ${color}`}>
+    <span className={`inline-flex shrink-0 items-center gap-1.5 text-xs font-medium ${color}`}>
       <Icon aria-hidden className="size-3.5" />
       {changeText[kind]}
     </span>
   );
 }
 
-export function ChangeList({ changes }: { changes: FileChange[] }) {
+type Props = { folder: string; source: DiffSource; changes: FileChange[] };
+
+/** Changed files. Each one opens to show its changed lines. */
+export function ChangeList({ folder, source, changes }: Props) {
   const [limit, setLimit] = useState(PAGE);
   return (
     <>
       <ul className="divide-y divide-line">
         {changes.slice(0, limit).map((change) => (
-          <li key={change.path} className="flex items-baseline gap-2 px-4 py-2 text-sm">
-            <ChangeLabel kind={change.kind} />
-            <span className="min-w-0 break-all">
-              {change.path}
-              {change.previousPath && (
-                <span className="text-muted"> (was {change.previousPath})</span>
-              )}
-            </span>
-          </li>
+          <ChangeRow key={change.path} folder={folder} source={source} change={change} />
         ))}
       </ul>
       {changes.length > limit && (
@@ -55,4 +57,48 @@ export function ChangeList({ changes }: { changes: FileChange[] }) {
       )}
     </>
   );
+}
+
+function ChangeRow({ folder, source, change }: Omit<Props, "changes"> & { change: FileChange }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm hover:bg-sunken"
+      >
+        <ChevronRight
+          aria-hidden
+          className={`size-4 shrink-0 text-muted transition-transform ${open ? "rotate-90" : ""}`}
+        />
+        <span className="flex w-20 shrink-0">
+          <ChangeLabel kind={change.kind} />
+        </span>
+        <span className="min-w-0 break-all">
+          {change.path}
+          {change.previousPath && <span className="text-muted"> (was {change.previousPath})</span>}
+        </span>
+      </button>
+      {open && <ChangeDiff folder={folder} source={source} change={change} />}
+    </li>
+  );
+}
+
+function ChangeDiff({ folder, source, change }: Omit<Props, "changes"> & { change: FileChange }) {
+  // Uncommitted changes can differ every time the project is read again.
+  const project = useStore((state) => state.project);
+  const version = source.kind === "uncommitted" ? (project?.readAt ?? 0) : 0;
+  const { value, error } = useLoad(JSON.stringify([folder, source, change, version]), () =>
+    api.readDiff(folder, source, change),
+  );
+  if (error) {
+    return (
+      <Notice tone="danger" detail={error.detail}>
+        {error.message}
+      </Notice>
+    );
+  }
+  return value ? <DiffView diff={value} /> : <Empty>Loading…</Empty>;
 }

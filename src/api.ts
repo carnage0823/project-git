@@ -31,6 +31,7 @@ export type Commit = {
   author: string;
   time: number;
   message: string;
+  labels: string[];
 };
 
 export type Branch = {
@@ -63,7 +64,48 @@ export type Overview = {
   commits: Commit[];
   branches: Branch[];
   workingFolders: WorkingFolder[];
+  /** Rises each time the project is read. Added here, not by Rust. */
+  readAt: number;
 };
+
+export type Entry = {
+  name: string;
+  path: string;
+  kind: "folder" | "file" | "link";
+  size: number;
+  modified: number | null;
+  ignored: boolean;
+};
+
+export type FilePreview =
+  | { kind: "text"; text: string }
+  | { kind: "image"; source: string }
+  | { kind: "tooLarge"; size: number }
+  | { kind: "binary"; size: number };
+
+export type DiffSource =
+  | { kind: "uncommitted" }
+  | { kind: "commit"; id: string }
+  | { kind: "between"; old: string; new: string };
+
+export type DiffLine = { old: number | null; new: number | null; text: string };
+
+export type FileDiff =
+  | { kind: "text"; parts: { lines: DiffLine[] }[]; shortened: boolean }
+  | { kind: "binary" };
+
+export type Side = { commit: string; commits: Commit[]; changes: FileChange[] };
+
+export type Comparison = {
+  base: string | null;
+  ours: Side;
+  theirs: Side;
+  combining: { kind: "clean" } | { kind: "clashes"; files: string[] } | { kind: "unknown" };
+};
+
+export type HistoryQuery = { start: string | null; text: string; skip: number };
+
+export type CommitDetails = { message: string; changes: FileChange[] };
 
 export type Action =
   | { type: "createBranch"; name: string; startAt?: string }
@@ -86,9 +128,27 @@ export type Outcome = { message: string; undoId: number | null };
 export type AppError = { kind: string; message: string; detail: string | null };
 
 export const checkGit = () => invoke<GitVersion>("check_git");
-export const readProject = (folder: string) => invoke<Overview>("read_project", { folder });
+let reads = 0;
+export const readProject = async (folder: string): Promise<Overview> => ({
+  ...(await invoke<Omit<Overview, "readAt">>("read_project", { folder })),
+  readAt: ++reads,
+});
 export const readCommits = (folder: string, name: string) =>
   invoke<Commit[]>("read_commits", { folder, name });
+export const listFolder = (folder: string, path: string) =>
+  invoke<Entry[]>("list_folder", { folder, path });
+export const previewFile = (folder: string, path: string) =>
+  invoke<FilePreview>("preview_file", { folder, path });
+export const findFiles = (folder: string, text: string) =>
+  invoke<string[]>("find_files", { folder, text });
+export const readDiff = (folder: string, source: DiffSource, change: FileChange) =>
+  invoke<FileDiff>("read_diff", { folder, source, change });
+export const readHistory = (folder: string, query: HistoryQuery) =>
+  invoke<Commit[]>("read_history", { folder, query });
+export const readCommit = (folder: string, id: string) =>
+  invoke<CommitDetails>("read_commit", { folder, id });
+export const compare = (folder: string, ours: string, theirs: string) =>
+  invoke<Comparison>("compare", { folder, ours, theirs });
 export const watchProject = (folder: string) => invoke<void>("watch_project", { folder });
 export const onProjectChanged = (handler: () => void) => listen("project-changed", handler);
 export const proposeAction = (folder: string, action: Action) =>

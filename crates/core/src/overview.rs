@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::thread;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::repository::Head;
 use crate::{Error, ErrorKind, Repository, Result};
@@ -54,7 +54,7 @@ pub enum Unfinished {
     Bisect,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ChangeKind {
     New,
@@ -64,7 +64,7 @@ pub enum ChangeKind {
     Conflicted,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileChange {
     pub path: String,
@@ -83,6 +83,8 @@ pub struct Commit {
     /// Seconds since 1970.
     pub time: i64,
     pub message: String,
+    /// Branches and tags that point here, such as `refs/tags/v1`.
+    pub labels: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -159,27 +161,42 @@ impl Repository {
     }
 
     fn commits(&self, name: &str, limit: &str) -> Result<Vec<Commit>> {
-        let Some(commit) = self.resolve_commit(name)? else {
-            return Ok(vec![]);
-        };
-        let format = "--format=%H%x00%P%x00%an%x00%ct%x00%s";
-        let text = self.ask(&[
+        match self.resolve_commit(name)? {
+            Some(commit) => self.log(&[limit, &commit]),
+            None => Ok(vec![]),
+        }
+    }
+
+    /// Runs `git log`. Any names in `args` must already have been checked.
+    pub(crate) fn log(&self, args: &[&str]) -> Result<Vec<Commit>> {
+        let format = "--format=%H%x00%P%x00%an%x00%ct%x00%s%x00%D";
+        let mut command = vec![
             "log",
             "-z",
             "--no-show-signature",
-            limit,
+            "--decorate=full",
             format,
-            &commit,
-            "--",
-        ])?;
-        records(&text)
-            .map(|[id, parents, author, time, message]| {
+        ];
+        command.extend(args);
+        command.push("--");
+        records(&self.ask(&command)?)
+            .map(|[id, parents, author, time, message, labels]| {
                 Ok(Commit {
                     id: id.into(),
                     parents: parents.split_whitespace().map(Into::into).collect(),
                     author: author.into(),
                     time: number(time)?,
                     message: message.into(),
+                    labels: labels
+                        .split(", ")
+                        .map(|label| {
+                            label
+                                .trim_start_matches("HEAD -> ")
+                                .trim_start_matches("tag: ")
+                        })
+                        .filter(|label| label.starts_with("refs/") && !label.ends_with("/HEAD"))
+                        .map(Into::into)
+                        .collect(),
                 })
             })
             .collect()

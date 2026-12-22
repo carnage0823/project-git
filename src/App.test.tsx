@@ -31,7 +31,7 @@ const branch = (name: string, more: Partial<Branch> = {}): Branch => ({
   ...more,
 });
 
-const project: Overview = {
+const project: Omit<Overview, "readAt"> = {
   name: "shop",
   folder: "/work/shop",
   head: { kind: "branch", name: "main" },
@@ -39,7 +39,7 @@ const project: Overview = {
   unfinished: null,
   shallow: false,
   changes: [{ path: "cart.js", previousPath: null, kind: "edited", tracked: true }],
-  commits: [{ id: "abcdef123", parents: [], author: "Asha", time: 0, message: "Add cart" }],
+  commits: [{ id: "abcdef123", parents: [], author: "Asha", time: 0, message: "Add cart", labels: [] }],
   branches: [branch("idea"), branch("main", { openIn: "/work/shop" })],
   workingFolders: [],
 };
@@ -149,6 +149,51 @@ test("shows what is happening on the open branch", async () => {
   expect(screen.getByText("1 file changed. 2 commits not uploaded.")).toBeVisible();
   expect(screen.getByText("cart.js")).toBeVisible();
   expect(screen.getByText("Add cart")).toBeVisible();
+});
+
+test("opens a changed file to show its lines", async () => {
+  answers.read_diff = () => ({
+    kind: "text",
+    shortened: false,
+    parts: [{ lines: [{ old: 1, new: null, text: "before()" }, { old: null, new: 1, text: "after()" }] }],
+  });
+  const user = await openProject();
+  await user.click(screen.getByRole("button", { name: /cart\.js/ }));
+  expect(await screen.findByRole("row", { name: /Removed before\(\)/ })).toBeVisible();
+  expect(screen.getByRole("row", { name: /Added after\(\)/ })).toBeVisible();
+});
+
+test("browses files and hides ignored ones at first", async () => {
+  const entry = { size: 3, modified: 0, ignored: false };
+  answers.list_folder = () => [
+    { ...entry, name: "cart.js", path: "cart.js", kind: "file" },
+    { ...entry, name: ".env", path: ".env", kind: "file", ignored: true },
+  ];
+  // What looks like HTML in a file must stay plain text.
+  answers.preview_file = () => ({ kind: "text", text: 'const x = "<img src=x>";' });
+  const user = await openProject();
+  await user.click(screen.getByRole("button", { name: "Files" }));
+  await user.click(await screen.findByRole("button", { name: /cart\.js.*Edited/ }));
+  expect(await screen.findByText(/<img src=x>/)).toBeVisible();
+  expect(document.querySelector("img")).toBeNull();
+
+  expect(screen.queryByText(".env")).not.toBeInTheDocument();
+  await user.click(screen.getByLabelText("Show files hidden from Git"));
+  expect(screen.getByText(".env")).toBeVisible();
+});
+
+test("compares two branches and names the files that clash", async () => {
+  const side = { commit: "abc", commits: project.commits, changes: project.changes };
+  answers.compare = () => ({
+    base: "000",
+    ours: side,
+    theirs: side,
+    combining: { kind: "clashes", files: ["cart.js"] },
+  });
+  const user = await openProject();
+  await user.click(screen.getByRole("button", { name: "Compare" }));
+  expect(await screen.findByText(/needs your decision/)).toHaveTextContent("cart.js");
+  expect(screen.getByRole("heading", { name: "Only on idea" })).toBeVisible();
 });
 
 test("offers to switch to another branch", async () => {

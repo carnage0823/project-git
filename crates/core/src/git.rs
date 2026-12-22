@@ -1,5 +1,5 @@
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::thread;
@@ -59,6 +59,7 @@ pub(crate) struct Output {
 /// user input from being read as an option.
 #[derive(Debug, Clone)]
 pub struct Git {
+    program: PathBuf,
     version: GitVersion,
     timeout: Duration,
     max_output: u64,
@@ -68,6 +69,7 @@ impl Git {
     /// Finds Git and checks that it is recent enough.
     pub fn locate() -> Result<Self> {
         let mut git = Self {
+            program: "git".into(),
             version: GitVersion::MINIMUM,
             timeout: TIMEOUT,
             max_output: MAX_OUTPUT,
@@ -94,6 +96,14 @@ impl Git {
             ));
         }
         git.version = version;
+        // Apple's `git` only looks up the real one, which more than doubles the time each
+        // command takes.
+        if cfg!(target_os = "macos") {
+            let direct = Path::new(&git.read(Path::new("."), &["--exec-path"])?).join("git");
+            if direct.is_file() {
+                git.program = direct;
+            }
+        }
         Ok(git)
     }
 
@@ -103,7 +113,7 @@ impl Git {
 
     /// Runs Git and returns its output whether or not it succeeded.
     pub(crate) fn run(&self, folder: &Path, args: &[&str]) -> Result<Output> {
-        let mut command = Command::new("git");
+        let mut command = Command::new(&self.program);
         command
             // A repository's own settings may name a program for this; never run it.
             .args(["-c", "core.fsmonitor=false"])

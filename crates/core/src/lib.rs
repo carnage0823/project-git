@@ -4,7 +4,9 @@
 //! has no knowledge of the desktop shell, so all of it can be tested on its own.
 
 pub mod action;
+pub mod diff;
 mod error;
+pub mod files;
 mod git;
 pub mod overview;
 mod repository;

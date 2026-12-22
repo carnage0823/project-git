@@ -67,3 +67,33 @@ body {
     transition: none !important;
   }
 }
+
+/* Code colours, mapped to the same purposeful palette. */
+.hljs-comment,
+.hljs-quote {
+  color: var(--muted);
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-tag,
+.hljs-title,
+.hljs-section {
+  color: var(--accent);
+}
+.hljs-string,
+.hljs-addition,
+.hljs-regexp {
+  color: var(--good);
+}
+.hljs-number,
+.hljs-literal,
+.hljs-attr,
+.hljs-attribute,
+.hljs-built_in,
+.hljs-type {
+  color: var(--caution);
+}
+.hljs-deletion {
+  color: var(--danger);
+}

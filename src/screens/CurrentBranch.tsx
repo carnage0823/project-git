@@ -40,7 +40,7 @@ export function CurrentBranch({ project }: { project: Overview }) {
 
       <Section title="Changes that aren't committed yet">
         {changes.length ? (
-          <ChangeList changes={changes} />
+          <ChangeList folder={project.folder} source={{ kind: "uncommitted" }} changes={changes} />
         ) : (
           <Empty>Nothing right now. Edits appear here as soon as you or an AI tool makes them.</Empty>
         )}
@@ -49,6 +49,7 @@ export function CurrentBranch({ project }: { project: Overview }) {
       <Section title="Recent commits">
         {commits.length ? (
           <CommitList
+            folder={project.folder}
             commits={commits}
             notUploaded={upload.kind === "linked" && !upload.behind ? upload.ahead : 0}
           />

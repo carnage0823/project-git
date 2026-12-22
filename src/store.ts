@@ -7,6 +7,7 @@ type State = {
   project: Overview | null;
   /** The full name of the branch being looked at, or null for the open one. */
   viewing: string | null;
+  tab: Tab;
   /** Waiting for the person to approve or cancel. */
   proposal: Proposal | null;
   outcome: Outcome | null;
@@ -23,11 +24,14 @@ type State = {
   sync: () => Promise<void>;
   closeProject: () => void;
   view: (branch: string | null) => void;
+  show: (tab: Tab) => void;
   propose: (action: Action) => Promise<void>;
   undo: (undoId: number) => Promise<void>;
   approve: () => Promise<void>;
   cancel: () => Promise<void>;
 };
+
+export type Tab = "now" | "files" | "history" | "compare";
 
 export const useStore = create<State>()((set, get) => {
   let syncing = false;
@@ -61,6 +65,7 @@ export const useStore = create<State>()((set, get) => {
     git: null,
     project: null,
     viewing: null,
+    tab: "now",
     proposal: null,
     outcome: null,
     error: null,
@@ -102,7 +107,8 @@ export const useStore = create<State>()((set, get) => {
       }
     },
     closeProject: () => set({ project: null, viewing: null, error: null, outcome: null }),
-    view: (viewing) => set({ viewing }),
+    view: (viewing) => set({ viewing, tab: "now" }),
+    show: (tab) => set({ tab, viewing: null }),
     propose: (action) =>
       attempt(async () => {
         const { project } = get();

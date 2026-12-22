@@ -1,10 +1,12 @@
 //! The desktop shell: passes requests from the window to the core, and holds no Git logic.
 
 use std::path::Path;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use branchboard_core::action::{Action, ActionDesk, Outcome, Proposal, Requester};
-use branchboard_core::overview::{Commit, Overview};
+use branchboard_core::diff::{CommitDetails, Comparison, DiffSource, FileDiff, HistoryQuery};
+use branchboard_core::files::{Entry, FilePreview};
+use branchboard_core::overview::{Commit, FileChange, Overview};
 use branchboard_core::{Git, GitVersion, ProjectWatcher, Repository, Result};
 use tauri::{AppHandle, Builder, Emitter, Runtime, State};
 
@@ -14,13 +16,27 @@ struct Watching(Mutex<Option<ProjectWatcher>>);
 
 // `async` here means "off the main thread", so the window never freezes while Git runs.
 
+/// Looks for Git until it is found, then remembers it.
+fn git() -> Result<Git> {
+    static GIT: OnceLock<Git> = OnceLock::new();
+    match GIT.get() {
+        Some(git) => Ok(git.clone()),
+        None => Ok(GIT
+            .get_or_init({
+                let git = Git::locate()?;
+                || git
+            })
+            .clone()),
+    }
+}
+
 #[tauri::command(async)]
 fn check_git() -> Result<GitVersion> {
-    Ok(Git::locate()?.version())
+    Ok(git()?.version())
 }
 
 fn open(folder: &Path) -> Result<Repository> {
-    Repository::open(Git::locate()?, folder)
+    Repository::open(git()?, folder)
 }
 
 #[tauri::command(async)]
@@ -31,6 +47,41 @@ fn read_project(folder: &Path) -> Result<Overview> {
 #[tauri::command(async)]
 fn read_commits(folder: &Path, name: &str) -> Result<Vec<Commit>> {
     open(folder)?.recent_commits(name)
+}
+
+#[tauri::command(async)]
+fn list_folder(folder: &Path, path: &str) -> Result<Vec<Entry>> {
+    open(folder)?.list_folder(path)
+}
+
+#[tauri::command(async)]
+fn preview_file(folder: &Path, path: &str) -> Result<FilePreview> {
+    open(folder)?.preview_file(path)
+}
+
+#[tauri::command(async)]
+fn find_files(folder: &Path, text: &str) -> Result<Vec<String>> {
+    open(folder)?.find_files(text)
+}
+
+#[tauri::command(async)]
+fn read_diff(folder: &Path, source: DiffSource, change: FileChange) -> Result<FileDiff> {
+    open(folder)?.file_diff(&source, &change)
+}
+
+#[tauri::command(async)]
+fn read_history(folder: &Path, query: HistoryQuery) -> Result<Vec<Commit>> {
+    open(folder)?.history(&query)
+}
+
+#[tauri::command(async)]
+fn read_commit(folder: &Path, id: &str) -> Result<CommitDetails> {
+    open(folder)?.commit_details(id)
+}
+
+#[tauri::command(async)]
+fn compare(folder: &Path, ours: &str, theirs: &str) -> Result<Comparison> {
+    open(folder)?.compare(ours, theirs)
 }
 
 /// Sends `project-changed` to the window whenever something changes on disk.
@@ -79,6 +130,13 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             read_project,
             read_commits,
             watch_project,
+            list_folder,
+            preview_file,
+            find_files,
+            read_diff,
+            read_history,
+            read_commit,
+            compare,
             propose_action,
             propose_undo,
             approve_action,

@@ -1,24 +1,60 @@
+import { FolderTree, GitCompare, History as HistoryIcon, House } from "lucide-react";
 import type { Overview } from "../api";
-import { useStore } from "../store";
+import { type Tab, useStore } from "../store";
 import { BranchView } from "./BranchView";
+import { Compare } from "./Compare";
 import { CurrentBranch } from "./CurrentBranch";
+import { Files } from "./Files";
+import { History } from "./History";
 import { Sidebar } from "./Sidebar";
 
+const tabs: { tab: Tab; name: string; Icon: typeof House }[] = [
+  { tab: "now", name: "Now", Icon: House },
+  { tab: "files", name: "Files", Icon: FolderTree },
+  { tab: "history", name: "History", Icon: HistoryIcon },
+  { tab: "compare", name: "Compare", Icon: GitCompare },
+];
+
 export function Project({ project }: { project: Overview }) {
-  const viewing = useStore((state) => state.viewing);
+  const { viewing, tab, show } = useStore();
   // It may have been deleted while it was on screen.
   const branch = project.branches.find((item) => item.fullName === viewing);
 
   return (
     <div className="flex min-h-0 flex-1">
       <Sidebar project={project} />
-      <div className="min-w-0 flex-1 overflow-y-auto p-8">
-        <div className="mx-auto max-w-3xl">
-          {branch ? (
-            <BranchView key={branch.fullName} branch={branch} project={project} />
-          ) : (
-            <CurrentBranch project={project} />
-          )}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <nav aria-label="Views" className="flex gap-1 border-b border-line px-6 pt-2">
+          {tabs.map(({ tab: name, name: label, Icon }) => {
+            const selected = tab === name && !branch;
+            return (
+              <button
+                key={name}
+                type="button"
+                aria-current={selected ? "page" : undefined}
+                onClick={() => show(name)}
+                className={`-mb-px flex items-center gap-2 border-b-2 px-3 py-2 text-sm ${selected ? "border-accent font-medium" : "border-transparent text-muted hover:text-ink"}`}
+              >
+                <Icon aria-hidden className="size-4" />
+                {label}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="min-h-0 flex-1 overflow-y-auto p-8">
+          <div className="mx-auto max-w-4xl">
+            {branch ? (
+              <BranchView key={branch.fullName} branch={branch} project={project} />
+            ) : tab === "files" ? (
+              <Files project={project} />
+            ) : tab === "history" ? (
+              <History project={project} />
+            ) : tab === "compare" ? (
+              <Compare project={project} />
+            ) : (
+              <CurrentBranch project={project} />
+            )}
+          </div>
         </div>
       </div>
     </div>
