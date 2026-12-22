@@ -1,0 +1,11 @@
+[package]
+name = "branchboard-testkit"
+description = "Builds throwaway Git repositories in awkward states, for tests."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+tempfile.workspace = true

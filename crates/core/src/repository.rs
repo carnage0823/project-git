@@ -1,0 +1,138 @@
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+
+use crate::{Error, ErrorKind, Git, Result};
+
+/// What a working folder currently has checked out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Head {
+    Branch {
+        name: String,
+    },
+    /// A branch that exists in name only, because nothing has been committed yet.
+    NoCommitsYet {
+        branch: String,
+    },
+    /// An older commit is open instead of a branch.
+    Detached {
+        commit: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryInfo {
+    pub name: String,
+    pub folder: PathBuf,
+    pub head: Head,
+}
+
+/// One working folder of a Git repository.
+#[derive(Debug, Clone)]
+pub struct Repository {
+    pub(crate) git: Git,
+    pub(crate) folder: PathBuf,
+    /// Git's own data, shared by every working folder of the same repository.
+    pub(crate) shared_data: PathBuf,
+}
+
+impl Repository {
+    /// Opens the repository that contains `folder`.
+    pub fn open(git: Git, folder: &Path) -> Result<Self> {
+        let folder = folder.canonicalize().map_err(|error| {
+            Error::new(
+                ErrorKind::FolderUnavailable,
+                "That folder could not be opened.",
+            )
+            .with_detail(&error.to_string())
+        })?;
+        // Two calls, because a folder name may itself contain a line break.
+        let top = find(&git, &folder, "--show-toplevel")?;
+        let shared_data = find(&git, &folder, "--git-common-dir")?;
+        Ok(Self {
+            git,
+            folder: top,
+            shared_data,
+        })
+    }
+
+    pub fn info(&self) -> Result<RepositoryInfo> {
+        Ok(RepositoryInfo {
+            name: self.folder.file_name().map_or_else(
+                || self.folder.display().to_string(),
+                |n| n.to_string_lossy().into(),
+            ),
+            folder: self.folder.clone(),
+            head: self.head()?,
+        })
+    }
+
+    pub fn head(&self) -> Result<Head> {
+        let branch = self.git.run(
+            &self.folder,
+            &["symbolic-ref", "--quiet", "--short", "HEAD"],
+        )?;
+        let commit = self.resolve_commit("HEAD")?;
+        let name = branch.stdout.trim_end().to_owned();
+        match (branch.status.success(), commit) {
+            (true, Some(_)) => Ok(Head::Branch { name }),
+            (true, None) => Ok(Head::NoCommitsYet { branch: name }),
+            (false, Some(commit)) => Ok(Head::Detached { commit }),
+            (false, None) => Err(Error::new(
+                ErrorKind::GitFailed,
+                "Git can't tell which branch this folder is on. The project may be damaged.",
+            )
+            .with_detail(&branch.stderr)),
+        }
+    }
+
+    /// The full ID of the commit that `name` refers to, or `None` if there isn't one.
+    pub(crate) fn resolve_commit(&self, name: &str) -> Result<Option<String>> {
+        let commit = format!("{name}^{{commit}}");
+        let output = self.git.run(
+            &self.folder,
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                "--end-of-options",
+                &commit,
+            ],
+        )?;
+        Ok(output
+            .status
+            .success()
+            .then(|| output.stdout.trim_end().to_owned()))
+    }
+}
+
+fn find(git: &Git, folder: &Path, what: &str) -> Result<PathBuf> {
+    let output = git.run(folder, &["rev-parse", "--path-format=absolute", what])?;
+    if output.status.success() {
+        let path = output.stdout.trim_end_matches(['\r', '\n']);
+        return Ok(PathBuf::from(path));
+    }
+    let (kind, message) = if output.stderr.contains("dubious ownership") {
+        (
+            ErrorKind::UntrustedOwner,
+            "This folder belongs to another user of this computer, so Git won't open it.",
+        )
+    } else if output.stderr.contains("must be run in a work tree") {
+        (
+            ErrorKind::NotARepository,
+            "This folder holds only Git's own data. Open the folder with the project's files.",
+        )
+    } else {
+        (
+            ErrorKind::NotARepository,
+            "This folder isn't a Git project yet.",
+        )
+    };
+    Err(Error::new(kind, message).with_detail(&output.stderr))
+}

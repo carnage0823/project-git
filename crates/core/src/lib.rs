@@ -1,0 +1,13 @@
+//! Branchboard's core: reading Git repositories and changing them safely.
+//!
+//! Every change goes through [`action::ActionDesk`], whoever asks for it. This crate
+//! has no knowledge of the desktop shell, so all of it can be tested on its own.
+
+pub mod action;
+mod error;
+mod git;
+mod repository;
+
+pub use error::{Error, ErrorKind, Result};
+pub use git::{Git, GitVersion};
+pub use repository::{Head, Repository, RepositoryInfo};

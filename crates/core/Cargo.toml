@@ -1,0 +1,15 @@
+[package]
+name = "branchboard-core"
+description = "Git access and the approved-action layer. Knows nothing about the desktop shell."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+branchboard-testkit = { path = "../testkit" }
+serde_json.workspace = true
