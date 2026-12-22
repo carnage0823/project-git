@@ -96,7 +96,7 @@ impl Terminals {
         if resume {
             command.args(program.continuing());
         }
-        // Before the other arguments, because `--mcp-config` takes everything that follows it.
+        // Before the other arguments, because some of them take everything that follows.
         if let Some(question) = question.map(as_argument).filter(|text| !text.is_empty()) {
             command.arg(question);
         }
@@ -107,6 +107,8 @@ impl Terminals {
                 "headers": { "Authorization": format!("Bearer ${{{CODE}}}") },
             });
             let servers = serde_json::json!({ "mcpServers": { "branchboard": server } });
+            // Only this one is allowed beforehand: it fills in a text box and nothing else.
+            command.args(["--allowedTools", "mcp__branchboard__suggest_commit_message"]);
             command.args(["--mcp-config", &servers.to_string()]);
             command.env(CODE, link.code);
         }

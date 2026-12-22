@@ -1,6 +1,6 @@
 import { Moon, RefreshCw, Sparkles, Sun, UserRound } from "lucide-react";
 import { useEffect } from "react";
-import { onAgentAsked, onProjectChanged, onSnapshotFailed } from "./api";
+import { onAgentAsked, onMessageOffered, onProjectChanged, onSnapshotFailed } from "./api";
 import { APP_NAME } from "./brand";
 import { AccountsWindow } from "./screens/AccountsWindow";
 import { AgentsWindow } from "./screens/AgentsWindow";
@@ -27,6 +27,7 @@ export function App() {
     loadLabels,
     loadKeys,
     loadWaiting,
+    offerMessage,
     waiting,
     review,
     catchUp,
@@ -64,6 +65,11 @@ export function App() {
     const listening = onAgentAsked(() => void loadWaiting());
     return () => void listening.then((stop) => stop());
   }, [loadWaiting]);
+
+  useEffect(() => {
+    const listening = onMessageOffered(offerMessage);
+    return () => void listening.then((stop) => stop());
+  }, [offerMessage]);
 
   const folder = project?.folder;
   useEffect(() => {

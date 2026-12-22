@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 use crate::Host;
 
 const MAX_ITEMS: usize = 200;
+const MAX_MESSAGE: usize = 5_000;
 
 pub fn list() -> Value {
     let folder = json!({
@@ -64,6 +65,19 @@ pub fn list() -> Value {
             "annotations": { "readOnlyHint": false, "destructiveHint": false },
         },
         {
+            "name": "suggest_commit_message",
+            "title": "Suggest a commit message",
+            "description": "Puts a commit message into the text box in the app, where the person \
+                            can edit it and decide whether to commit. Commits nothing.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "folder": folder, "message": { "type": "string" } },
+                "required": ["message"],
+                "additionalProperties": false,
+            },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false },
+        },
+        {
             "name": "proposal_result",
             "title": "See what the person decided",
             "description": "Whether a request is waiting, done, declined or failed.",
@@ -91,6 +105,7 @@ pub fn call(
             project(host).and_then(|project| Ok(json!({ "clashes": project.clash_alerts()? })))
         }
         "propose_action" => propose(&mut given, agent, host),
+        "suggest_commit_message" => offer(&given, host),
         "proposal_result" => match given.get("id").and_then(Value::as_u64) {
             Some(id) => Ok(match host.decision(id) {
                 Decision::Waiting => json!({
@@ -108,6 +123,20 @@ pub fn call(
         Err(error) => (error.message, true),
     };
     Some(json!({ "content": [{ "type": "text", "text": text }], "isError": failed }))
+}
+
+fn offer(given: &Map<String, Value>, host: &dyn Host) -> Result<Value> {
+    let place = folder(given, host)?;
+    let message = given.get("message").and_then(Value::as_str).unwrap_or_default();
+    let message: String =
+        message.chars().filter(|c| *c == '\n' || !c.is_control()).take(MAX_MESSAGE).collect();
+    if message.trim().is_empty() {
+        return Err(invalid("Write a message first."));
+    }
+    host.offer_message(&place.overview()?.folder, message.trim().into());
+    Ok(
+        json!({ "message": "It is in the app now. The person can edit it, and decides whether to commit." }),
+    )
 }
 
 fn propose(given: &mut Map<String, Value>, agent: String, host: &dyn Host) -> Result<Value> {

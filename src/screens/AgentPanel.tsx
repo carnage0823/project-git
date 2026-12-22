@@ -80,8 +80,10 @@ export default function AgentPanel({ folder, program, installed }: Props) {
   // A help button was pressed. A new agent gets the question at once. One that is running may be
   // in the middle of something, so there it is only typed in.
   useEffect(() => {
+    // Read again, because it may have been passed on a moment ago.
+    const { asking } = useStore.getState();
     if (!asking?.question || (state !== "running" && !installed)) return;
-    const question = forAgent(asking.about, asking.question);
+    const question = forAgent(asking.about, asking.agentQuestion ?? asking.question);
     asked();
     if (state === "running") suggestToAgent(key, question);
     else void start(false, question);

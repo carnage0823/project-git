@@ -22,10 +22,12 @@ that sign-in: it only passes on what you type and what the agent prints.
   does quitting the app. **Continue the last conversation** picks up where it was.
 - Help buttons such as **Explain** start the agent with that question. If it is already running, they
   only type the question, and you press Enter.
-- **Suggest a message** writes a simple message from the names of the changed files, without any AI.
-  With a key or a free AI, the assistant writes it, and **Use this message** puts it in the box.
-- If agents may connect (under **More**, **Advanced**), Claude Code started here can also see the window and ask for
-  your approval in it. Codex has to be connected there once.
+- **Suggest a message** has the agent read your changes and put a commit message in the box. It never
+  replaces what you typed, and you decide whether to commit. With a key or a free AI, choose
+  **Use this message** under the answer.
+- Claude Code started here can also see the project's state in the app, and ask for your approval in
+  the window. It gets a connection of its own, with a code that is never saved. Codex has to be
+  connected once, under **More**, **Advanced**.
 - F6 leaves the terminal with the keyboard. The button with two arrows makes the panel larger.
 
 ## A free AI on this computer

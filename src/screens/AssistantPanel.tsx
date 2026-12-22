@@ -168,6 +168,8 @@ type GuideProps = { project: Overview; installed: AgentProgram[] };
 function Guide({ project, installed }: GuideProps) {
   const {
     asking,
+    asked,
+    talker,
     manageKeys,
     keys,
     reviewSuggestion,
@@ -204,8 +206,12 @@ function Guide({ project, installed }: GuideProps) {
 
   // A help button elsewhere has already filled in the question.
   useEffect(() => {
-    if (asking?.question && chosen) void prepare(asking.about, asking.question);
-  }, []);
+    // Read again, because it may have been passed on a moment ago.
+    const { asking } = useStore.getState();
+    if (!asking?.question || !chosen || talker !== "key") return;
+    asked();
+    void prepare(asking.about, asking.question);
+  }, [chosen?.id, talker]);
 
   useEffect(() => {
     bottom.current?.scrollIntoView?.({ block: "end" });

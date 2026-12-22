@@ -24,4 +24,6 @@ pub trait Host: Send + Sync + 'static {
     /// Asks the person. `agent` is what the agent calls itself, which proves nothing.
     fn propose(&self, repository: Repository, agent: String, action: Action) -> Result<Proposal>;
     fn decision(&self, id: u64) -> Decision;
+    /// Offers a text for the box where the person describes their changes. Saves nothing.
+    fn offer_message(&self, folder: &Path, message: String);
 }

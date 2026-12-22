@@ -1,5 +1,5 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
 import type { Account, Branch, Overview, Proposal } from "./api";
@@ -419,22 +419,48 @@ test("the assistant shows what it will send, and its suggestion still needs appr
   expect(calls).not.toContain("approve_action");
 });
 
-test("suggests a message at once, without any AI", async () => {
-  const change = (path: string, kind: string) => ({
-    path,
-    previousPath: null,
-    kind,
-    tracked: true,
-  });
-  answers.read_project = () => ({
-    ...project,
-    changes: [change("src/a.ts", "new"), change("src/b.ts", "edited"), change("c.ts", "edited")],
+test("an agent's message goes into the box, but never over the person's own", async () => {
+  const change = { path: "src/a.ts", previousPath: null, kind: "edited", tracked: true };
+  answers.read_project = () => ({ ...project, changes: [change] });
+  let started: { question?: string; output: { onmessage: (b: ArrayBuffer) => void } } | undefined;
+  mockIPC((command, payload) => {
+    calls.push(command);
+    if (command === "start_agent") started = payload as typeof started;
+    return command === "start_agent" ? 5 : answers[command]?.();
   });
   const user = await openProject();
+  // Nobody was chosen yet, so the assistant asks who should answer, then passes the question on.
   await user.click(await screen.findByRole("button", { name: "Suggest a message" }));
-  expect(screen.getByLabelText("What did you change?")).toHaveValue("Add a.ts, edit b.ts and c.ts");
-  expect(calls).not.toContain("start_question");
-  expect(screen.getByRole("button", { name: "Commit 3 files" })).toBeEnabled();
+  await user.click(await screen.findByRole("button", { name: "I already use Claude Code" }));
+  await expect.poll(() => started?.question).toMatch(/suggest_commit_message.*src\/a\.ts/);
+  expect(calls.filter((name) => name === "start_agent")).toHaveLength(1);
+
+  const box = screen.getByLabelText("What did you change?");
+  const { offerMessage } = useStore.getState();
+  act(() => offerMessage({ folder: "/another", message: "Not for here" }));
+  expect(box).toHaveValue("");
+  act(() => offerMessage({ folder: project.folder, message: "Add totals" }));
+  expect(box).toHaveValue("Add totals");
+  act(() => offerMessage({ folder: project.folder, message: "Add cart totals" }));
+  expect(box).toHaveValue("Add totals");
+  await user.click(screen.getByRole("button", { name: "Use it instead" }));
+  expect(box).toHaveValue("Add cart totals");
+  expect(calls).not.toContain("propose_action");
+  act(() => started?.output.onmessage(new ArrayBuffer(0)));
+});
+
+test("the open branch can be renamed too", async () => {
+  let asked: unknown;
+  mockIPC((command, payload) => {
+    if (command === "propose_action") asked = payload;
+    return answers[command]?.();
+  });
+  const user = await openProject();
+  await user.click(await screen.findByRole("button", { name: "Rename" }));
+  await user.type(screen.getByLabelText("New name"), "shop{Enter}");
+  await expect
+    .poll(() => asked)
+    .toMatchObject({ action: { type: "renameBranch", name: "main", to: "shop" } });
 });
 
 test("the person's own agent answers in the same panel, without a key", async () => {

@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use branchboard_core::action::{Action, ActionDesk, Decision, Proposal, Requester};
 use branchboard_core::{Git, Repository, Result};
@@ -11,6 +11,7 @@ use crate::{AgentServer, Host};
 struct App {
     desk: ActionDesk,
     project: Option<Repository>,
+    offered: Mutex<Vec<String>>,
 }
 
 impl Host for App {
@@ -26,6 +27,9 @@ impl Host for App {
     fn decision(&self, id: u64) -> Decision {
         self.desk.decision(id)
     }
+    fn offer_message(&self, _: &Path, message: String) {
+        self.offered.lock().unwrap().push(message);
+    }
 }
 
 struct Fixture {
@@ -36,7 +40,7 @@ struct Fixture {
 fn start(repo: Option<&TestRepo>) -> Fixture {
     let git = Git::locate().unwrap();
     let project = repo.map(|repo| Repository::open(git, repo.folder()).unwrap());
-    let app = Arc::new(App { desk: ActionDesk::default(), project });
+    let app = Arc::new(App { desk: ActionDesk::default(), project, offered: Mutex::default() });
     let server = AgentServer::start(0, "right".into(), app.clone()).unwrap();
     Fixture { app, server }
 }
@@ -115,7 +119,7 @@ fn follows_the_current_protocol() {
     assert_eq!((status, &body["result"]["resultType"]), (200, &json!("complete")));
     assert_eq!(body["result"]["supportedVersions"], json!(["2026-07-28"]));
     let (_, body) = app.ask("tools/list", json!({}));
-    assert_eq!(body["result"]["tools"].as_array().unwrap().len(), 4);
+    assert_eq!(body["result"]["tools"].as_array().unwrap().len(), 5);
     assert_eq!(app.ask("tools/call", json!({ "name": "approve" })).1["error"]["code"], -32602);
     let (status, body) = app.ask("resources/list", json!({}));
     assert_eq!((status, &body["error"]["code"]), (404, &json!(-32601)));
@@ -199,4 +203,20 @@ fn reaches_only_the_project_on_screen() {
     assert!(!app.call("project_status", json!({ "folder": 5 })).0);
     assert!(app.call("check_clashes", json!({})).0);
     assert!(!start(None).call("project_status", json!({})).0);
+}
+
+#[test]
+fn an_agent_offers_a_message_but_commits_nothing() {
+    let repo = TestRepo::with_commit();
+    repo.write("new.txt", "x");
+    let app = start(Some(&repo));
+    let before = repo.git(&["rev-parse", "HEAD"]);
+    let given = json!({ "message": " Add a page\n\nWith\u{1b}[31m text. " });
+    assert!(app.call("suggest_commit_message", given).0);
+    assert_eq!(*app.app.offered.lock().unwrap(), ["Add a page\n\nWith[31m text."]);
+    assert!(!app.call("suggest_commit_message", json!({ "message": " " })).0);
+    let elsewhere = json!({ "message": "x", "folder": "/" });
+    assert!(!app.call("suggest_commit_message", elsewhere).0);
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), before);
+    assert!(app.app.desk.waiting(app.app.project.as_ref().unwrap()).is_empty());
 }

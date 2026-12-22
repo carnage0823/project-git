@@ -5,12 +5,18 @@ import { AskButton } from "../ui/AskButton";
 import { Button } from "../ui/Button";
 import { ChangeList } from "../ui/ChangeList";
 import { Empty, Section } from "../ui/Section";
-import { count, describe } from "../words";
+import { count } from "../words";
+
+/** An agent reads the changes itself, and can put its message into the box. */
+const forAgent = (folder: string) =>
+  "Read my uncommitted changes in the files below and write a commit message for them: a short " +
+  "first line that says what the change does, in plain words, and more only if it needs explaining. " +
+  `Put it in Branchboard with its suggest_commit_message tool, for the folder ${folder}. ` +
+  "If you don't have that tool, just show me the message. Don't commit or change anything.";
 
 /** Uncommitted changes, and what can be done with them. */
 export function CommitBox({ project }: { project: Overview }) {
-  const { propose, busy, talker, keys, commitMessage: message, writeMessage } = useStore();
-  const usesKey = talker === "key" && keys.chosen !== null;
+  const { propose, busy, commitMessage: message, writeMessage, offeredMessage } = useStore();
   // Remembers what was left out, so that new changes are included by themselves.
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
   const { changes, unfinished } = project;
@@ -86,6 +92,14 @@ export function CommitBox({ project }: { project: Overview }) {
                 placeholder="Describe it in a few words"
                 className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm placeholder:text-muted"
               />
+              {offeredMessage && (
+                <div className="flex items-start gap-3 rounded-lg bg-sunken p-3 text-sm">
+                  <p className="min-w-0 flex-1 break-words whitespace-pre-wrap">
+                    Suggested: {offeredMessage}
+                  </p>
+                  <Button onClick={() => writeMessage(offeredMessage)}>Use it instead</Button>
+                </div>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm text-muted">
                   A commit is a saved point in the project's history.
@@ -99,25 +113,14 @@ export function CommitBox({ project }: { project: Overview }) {
                     Add to the last commit
                   </Button>
                 )}
-                {usesKey ? (
-                  <AskButton
-                    about={{ kind: "changes", paths: chosen }}
-                    question="Suggest a commit for these changes, with a clear message."
-                  >
-                    Suggest a message
-                  </AskButton>
-                ) : (
-                  // Made here at once: an agent in its terminal can't fill in the box.
-                  <Button
-                    look="quiet"
-                    disabled={chosen.length === 0}
-                    onClick={() =>
-                      writeMessage(describe(changes.filter(({ path }) => !left.has(path))))
-                    }
-                  >
-                    Suggest a message
-                  </Button>
-                )}
+                <AskButton
+                  always
+                  about={{ kind: "changes", paths: chosen }}
+                  question="Suggest a commit for these changes, with a clear message."
+                  agentQuestion={forAgent(project.folder)}
+                >
+                  Suggest a message
+                </AskButton>
                 <Button
                   look="primary"
                   type="submit"

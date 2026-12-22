@@ -6,6 +6,7 @@ import type {
   KeyList,
   News,
   Account,
+  Offer,
   Action,
   AppError,
   GitVersion,
@@ -40,9 +41,11 @@ type State = {
   managingAgents: boolean;
   managingKeys: boolean;
   /** Set while the assistant is open. Each new question gets a new number. */
-  asking: { number: number; about: About; question: string } | null;
+  asking: Asking | null;
   /** What was done, for the box on the Now tab. Kept here so that the assistant can fill it in. */
   commitMessage: string;
+  /** Waits beside the box if the person has already typed something. */
+  offeredMessage: string;
   /** Whether the list of accounts is open. */
   managingAccounts: boolean;
   /** A folder that could be turned into a project, after it failed to open as one. */
@@ -70,13 +73,15 @@ type State = {
   manageAgents: (open: boolean) => void;
   loadKeys: () => Promise<void>;
   manageKeys: (open: boolean) => void;
-  ask: (about: About, question: string) => void;
+  ask: (about: About, question: string, agentQuestion?: string) => void;
   /** The question of a help button has been passed on. */
   asked: () => void;
   closeAssistant: () => void;
   talkTo: (talker: Talker) => void;
   widen: (wide: boolean) => void;
   writeMessage: (commitMessage: string) => void;
+  /** An agent wrote a message. Never replaces what the person typed. */
+  offerMessage: (offer: Offer) => void;
   reviewSuggestion: (conversation: number) => Promise<void>;
   loadLabels: () => Promise<void>;
   setLabel: (folder: string, label: string) => Promise<void>;
@@ -95,6 +100,14 @@ type State = {
 };
 
 export type Tab = "now" | "files" | "history" | "compare" | "hidden" | "safety" | "more";
+
+type Asking = {
+  number: number;
+  about: About;
+  question: string;
+  /** For an agent, if it has to be asked in another way. */
+  agentQuestion?: string;
+};
 
 export type Talker = "key" | AgentProgram;
 
@@ -129,7 +142,7 @@ export const useStore = create<State>()((set, get) => {
     }
     // A message belongs to the project it was written for.
     const commitMessage = get().project?.folder === project.folder ? get().commitMessage : "";
-    return { project, stale, viewing: null, commitMessage };
+    return { project, stale, viewing: null, commitMessage, offeredMessage: "" };
   }
 
   return {
@@ -155,6 +168,7 @@ export const useStore = create<State>()((set, get) => {
     managingKeys: false,
     asking: null,
     commitMessage: "",
+    offeredMessage: "",
     managingAccounts: false,
     plainFolder: null,
     snapshots: localStorage.getItem(SNAPSHOTS_OFF) === null,
@@ -264,8 +278,10 @@ export const useStore = create<State>()((set, get) => {
       }
     },
     manageKeys: (managingKeys) => set({ managingKeys }),
-    ask: (about, question) =>
-      set({ asking: { number: (get().asking?.number ?? 0) + 1, about, question } }),
+    ask: (about, question, agentQuestion) =>
+      set({
+        asking: { number: (get().asking?.number ?? 0) + 1, about, question, agentQuestion },
+      }),
     asked: () => {
       const { asking } = get();
       if (asking) set({ asking: { ...asking, question: "" } });
@@ -276,7 +292,12 @@ export const useStore = create<State>()((set, get) => {
       set({ talker });
     },
     widen: (wide) => set({ wide }),
-    writeMessage: (commitMessage) => set({ commitMessage }),
+    writeMessage: (commitMessage) => set({ commitMessage, offeredMessage: "" }),
+    offerMessage: ({ folder, message }) => {
+      if (get().project?.folder !== folder) return;
+      if (get().commitMessage.trim()) set({ offeredMessage: message });
+      else get().writeMessage(message);
+    },
     reviewSuggestion: (conversation) =>
       attempt(async () => {
         afterApproval = undefined;

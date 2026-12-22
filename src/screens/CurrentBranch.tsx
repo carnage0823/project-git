@@ -6,6 +6,7 @@ import { AskButton } from "../ui/AskButton";
 import { Button } from "../ui/Button";
 import { CommitList } from "../ui/CommitList";
 import { Field } from "../ui/Field";
+import { NameForm } from "../ui/NameForm";
 import { Notice } from "../ui/Notice";
 import { Empty, Section } from "../ui/Section";
 import { ago, count, headName, unfinishedText, uploadText } from "../words";
@@ -60,6 +61,13 @@ export function CurrentBranch({ project }: { project: Overview }) {
           <FolderOpen aria-hidden className="size-4" />
           Show folder
         </Button>
+        {head.kind === "branch" && commits.length > 0 && (
+          <NameForm
+            open="Rename"
+            label="New name"
+            submit={(to) => propose({ type: "renameBranch", name: head.name, to })}
+          />
+        )}
         <AskButton
           about={{ kind: "project" }}
           question="Where does this project stand, and what should I do next?"

@@ -25,6 +25,7 @@ Any agent works that supports the Model Context Protocol (MCP) over HTTP.
 | `project_status` | Branches, names of changed files, recent commit messages, and who works in which folder |
 | `check_clashes` | Files that are being changed in two working folders, and commits that will clash |
 | `propose_action` | Asks for one step: commit, create, switch or combine branches, set work aside, get updates, upload, hide files, or settle a clash |
+| `suggest_commit_message` | Puts a message in the box for describing changes. Commits nothing |
 | `proposal_result` | Whether you approved |
 
 A request appears at the top of the window. **Review** opens the usual preview, where you approve,

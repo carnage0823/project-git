@@ -1,5 +1,5 @@
 /** Turns facts about Git into plain language. */
-import type { ChangeKind, FileChange, Head, Overview, Upload } from "./api";
+import type { ChangeKind, Head, Overview, Upload } from "./api";
 
 export const count = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
@@ -92,22 +92,4 @@ export function ago(time: number, now = Date.now() / 1000): string {
     if (Math.abs(seconds) >= size) return relative.format(Math.trunc(seconds / size), unit);
   }
   return "just now";
-}
-
-/** A plain message for a commit, from nothing but the names of the changed files. */
-export function describe(changes: FileChange[]): string {
-  const verbs = { new: "add", deleted: "delete", renamed: "move" } as Partial<
-    Record<string, string>
-  >;
-  const groups = new Map<string, string[]>();
-  for (const { kind, path } of changes) {
-    const verb = verbs[kind] ?? "edit";
-    groups.set(verb, [...(groups.get(verb) ?? []), lastPart(path)]);
-  }
-  const parts = [...groups].map(([verb, names]) => {
-    const list = names.length > 2 ? count(names.length, "file") : names.join(" and ");
-    return `${verb} ${list}`;
-  });
-  const text = parts.join(", ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }

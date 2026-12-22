@@ -290,6 +290,10 @@ export const cancelAction = (id: number) => invoke<void>("cancel_action", { id }
 
 /** Requests from outside agents that wait for the person. */
 export const listWaiting = (folder: string) => invoke<Proposal[]>("list_waiting", { folder });
+/** A commit message that an agent wrote for the box on the Now tab. */
+export type Offer = { folder: string; message: string };
+export const onMessageOffered = (handler: (offer: Offer) => void) =>
+  listen<Offer>("message-offered", (event) => handler(event.payload));
 export const onAgentAsked = (handler: () => void) => listen("agent-asked", handler);
 
 export type AgentKind = "claudeCode" | "codex" | "other";

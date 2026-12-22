@@ -254,7 +254,15 @@ fn start_agent(
         // Sending only fails while the window is closing.
         let _ = output.send(InvokeResponseBody::Raw(bytes));
     };
-    terminals.start(folder, program, resume, question.as_deref(), agents.link()?, size, show)
+    terminals.start(
+        folder,
+        program,
+        resume,
+        question.as_deref(),
+        agents.window_link().ok(),
+        size,
+        show,
+    )
 }
 
 #[tauri::command]
@@ -667,11 +675,15 @@ pub fn run() {
             app.manage(labels.clone());
             app.manage(Seen::open(folder.join("seen.json")));
 
-            let window = app.handle().clone();
+            let (window, offering) = (app.handle().clone(), app.handle().clone());
             let access = Access {
                 desk,
                 labels,
                 on_screen: app.state::<OnScreen>().inner().clone(),
+                offered: Box::new(move |folder, message| {
+                    let offer = serde_json::json!({ "folder": folder, "message": message });
+                    let _ = offering.emit("message-offered", offer);
+                }),
                 asked: Box::new(move || {
                     let _ = window.emit("agent-asked", ());
                     if let Some(window) = window.get_webview_window("main") {

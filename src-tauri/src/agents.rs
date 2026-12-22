@@ -27,6 +27,8 @@ impl OnScreen {
     }
 }
 
+type Offered = Box<dyn Fn(&Path, String) + Send + Sync>;
+
 /// What agents can use. It holds the desk but offers no way to approve.
 pub struct Access {
     pub desk: Arc<ActionDesk>,
@@ -34,6 +36,8 @@ pub struct Access {
     pub on_screen: OnScreen,
     /// Called when an agent asks for something.
     pub asked: Box<dyn Fn() + Send + Sync>,
+    /// Called with a folder and a commit message that an agent wrote for it.
+    pub offered: Offered,
 }
 
 impl Host for Access {
@@ -53,6 +57,10 @@ impl Host for Access {
 
     fn decision(&self, id: u64) -> Decision {
         self.desk.decision(id)
+    }
+
+    fn offer_message(&self, folder: &Path, message: String) {
+        (self.offered)(folder, message);
     }
 }
 
@@ -95,13 +103,23 @@ pub struct Agents {
     settings: Box<dyn AgentSettings>,
     port: u16,
     running: Mutex<Running>,
+    /// For agents that run inside the window, with a code that is never saved.
+    window: Mutex<Option<(AgentServer, String)>>,
 }
 
 impl Agents {
     pub fn new(file: PathBuf, vault: Box<dyn Vault>, access: Access) -> Self {
         let running = Mutex::new(Running::Off);
         let settings = Box::new(RealSettings);
-        Self { file, vault, access: Arc::new(access), settings, port: PORT, running }
+        Self {
+            file,
+            vault,
+            access: Arc::new(access),
+            settings,
+            port: PORT,
+            running,
+            window: Mutex::default(),
+        }
     }
 
     /// Turns it on again after a restart, if it was on.
@@ -207,12 +225,20 @@ impl Agents {
         })
     }
 
-    /// For an agent that runs inside the window. Nothing if the connection is off.
-    pub fn link(&self) -> Result<Option<Link>> {
-        if !matches!(*lock(&self.running), Running::On(_)) {
-            return Ok(None);
-        }
-        self.code_and_address().map(Some)
+    /// For an agent that the person starts inside the window. It has a connection of its own, so
+    /// it works whether or not agents outside may connect, and lets nobody else in.
+    pub fn window_link(&self) -> Result<Link> {
+        let mut window = lock(&self.window);
+        let (server, code) = match &mut *window {
+            Some(open) => open,
+            none => {
+                let code = new_code()?;
+                let server = AgentServer::start(0, code.clone(), self.access.clone())?;
+                none.insert((server, code))
+            }
+        };
+        let address = format!("http://127.0.0.1:{}/mcp", server.port());
+        Ok(Link { address, code: code.clone() })
     }
 
     fn code_and_address(&self) -> Result<Link> {
@@ -233,18 +259,22 @@ impl Agents {
     fn token(&self) -> Result<String> {
         match self.vault.read(TOKEN) {
             Err(error) if error.kind == ErrorKind::SignedOut => {
-                let mut bytes = [0u8; 32];
-                getrandom::fill(&mut bytes).map_err(|error| {
-                    Error::new(ErrorKind::Keychain, "This computer could not make a secret code.")
-                        .with_detail(&error.to_string())
-                })?;
-                let token: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+                let token = new_code()?;
                 self.vault.save(TOKEN, &token)?;
                 Ok(token)
             }
             other => other,
         }
     }
+}
+
+fn new_code() -> Result<String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|error| {
+        Error::new(ErrorKind::Keychain, "This computer could not make a secret code.")
+            .with_detail(&error.to_string())
+    })?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -283,6 +313,7 @@ mod tests {
             labels: Arc::new(Labels::open(folder.join("labels.json"))),
             on_screen: OnScreen::default(),
             asked: Box::new(|| {}),
+            offered: Box::new(|_, _| {}),
         };
         let real =
             Agents::new(folder.join("agents.json"), Box::new(MemoryVault::default()), access);
@@ -296,19 +327,23 @@ mod tests {
         let first = agents(temp.path(), &settings);
         first.resume();
         assert!(!first.status().unwrap().on);
-        assert!(first.link().unwrap().is_none());
+        // An agent inside the window gets in without turning anything on.
+        let inside = first.window_link().unwrap();
+        assert_eq!(first.window_link().unwrap().address, inside.address);
+        assert!(!first.status().unwrap().on);
 
         first.connect(Program::ClaudeCode).unwrap();
         first.connect(Program::ClaudeCode).unwrap();
         let status = first.status().unwrap();
         assert!(status.on && status.problem.is_none());
         assert_eq!(status.connected, [Program::ClaudeCode]);
-        let code = first.link().unwrap().unwrap().code;
+        let code = first.token().unwrap();
+        assert_ne!(code, inside.code);
         assert_eq!(*lock(&settings.0), [(Program::ClaudeCode, code.clone())]);
 
         // A new code reaches the connected agent by itself.
         first.renew().unwrap();
-        let new = first.link().unwrap().unwrap().code;
+        let new = first.token().unwrap();
         assert_ne!(new, code);
         assert_eq!(*lock(&settings.0), [(Program::ClaudeCode, new.clone())]);
         let saved = std::fs::read_to_string(temp.path().join("agents.json")).unwrap();
@@ -332,7 +367,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let agents = agents(temp.path(), &Pretend::default());
         let setup = agents.setup(AgentKind::Other).unwrap();
-        assert!(setup.contains(&agents.link().unwrap().unwrap().code));
+        assert!(setup.contains(&agents.token().unwrap()));
         assert!(agents.status().unwrap().on);
     }
 }
