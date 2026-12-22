@@ -4,6 +4,7 @@ import "@xterm/xterm/css/xterm.css";
 import { create } from "zustand";
 import * as api from "./api";
 import type { AgentProgram } from "./api";
+import { holds, landed, textBox } from "./agentScreen";
 
 /** Agents keep running, with their screen, while the panel is closed or shows something else. */
 type Running = {
@@ -89,7 +90,7 @@ export async function startAgent(
     if (terminal.rows !== started.rows || terminal.cols !== started.cols) {
       void api.resizeAgent(id, size()).catch(() => {});
     }
-    if (item.waiting) terminal.paste(item.waiting);
+    if (item.waiting) void deliver(item, item.waiting);
     terminal.focus();
   } catch (error) {
     forget(key);
@@ -130,11 +131,34 @@ export async function stopAgent(key: string) {
 /** A file name could contain characters that count as key presses. */
 const tidy = (text: string) => text.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ");
 
-/** Fills in a question without sending it: the person presses Enter. */
+const readBox = ({ terminal }: Running) => {
+  const { active } = terminal.buffer;
+  const line = (_: unknown, row: number) =>
+    active.getLine(active.baseY + row)?.translateToString(true) ?? "";
+  return textBox(Array.from({ length: terminal.rows }, line));
+};
+
+const LOOKS = 30;
+
+/** Types a question, and sends it if it lands in an empty text box. Otherwise the person does. */
+async function deliver(item: Running, text: string) {
+  const before = readBox(item);
+  // It is still there from an earlier press.
+  if (holds(before, text)) return;
+  item.terminal.paste(text);
+  for (let look = 0; look < LOOKS; look++) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    if (item.id === null) return;
+    if (landed(text, before, readBox(item))) {
+      return api.typeToAgent(item.id, "\r").catch(() => {});
+    }
+  }
+}
+
 export function suggestToAgent(key: string, text: string) {
   const item = running.get(key);
   if (!item) return;
   if (item.id === null) item.waiting = tidy(text);
-  else item.terminal.paste(tidy(text));
+  else void deliver(item, tidy(text));
   item.terminal.focus();
 }

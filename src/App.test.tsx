@@ -506,6 +506,12 @@ test("the person's own agent answers in the same panel, without a key", async ()
   expect(typed).toHaveLength(1);
   expect(JSON.stringify(typed)).not.toMatch(/\\r|\\n/);
 
+  // Once the question shows up in the text box, it is sent.
+  const { text } = typed[0] as { text: string };
+  output?.onmessage(new TextEncoder().encode(`❯ ${text}`).buffer);
+  await expect.poll(() => typed.length).toBe(2);
+  expect(typed[1]).toMatchObject({ text: "\r" });
+
   await user.click(screen.getByRole("button", { name: "Stop" }));
   expect(calls).toContain("stop_agent");
   output?.onmessage(new ArrayBuffer(0));

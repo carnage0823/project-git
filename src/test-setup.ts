@@ -26,7 +26,17 @@ vi.mock("@xterm/xterm", () => ({
     private typed?: (text: string) => void;
     loadAddon() {}
     open() {}
-    write() {}
+    private lines: string[] = [];
+    buffer = {
+      active: {
+        baseY: 0,
+        getLine: (row: number) => ({ translateToString: () => this.lines[row] ?? "" }),
+      },
+    };
+    /** Each text replaces the whole screen. */
+    write(bytes: Uint8Array) {
+      this.lines = new TextDecoder().decode(bytes).split("\n");
+    }
     focus() {}
     dispose() {}
     attachCustomKeyEventHandler() {}

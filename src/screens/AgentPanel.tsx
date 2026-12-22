@@ -78,7 +78,7 @@ export default function AgentPanel({ folder, program, installed }: Props) {
     });
 
   // A help button was pressed. A new agent gets the question at once. One that is running may be
-  // in the middle of something, so there it is only typed in.
+  // asking something, so there it is sent only if it lands in an empty text box.
   useEffect(() => {
     // Read again, because it may have been passed on a moment ago.
     const { asking } = useStore.getState();
@@ -143,7 +143,7 @@ export default function AgentPanel({ folder, program, installed }: Props) {
       />
       {state === "running" && (
         <div className="flex items-center justify-between gap-2 border-t border-line py-1 pr-2 pl-4 text-xs text-muted">
-          Press Enter to send. It keeps running if you close this panel.
+          If a question stays in the box, press Enter. It keeps running if you close this panel.
           <Button look="quiet" onClick={() => attempt(() => stopAgent(key))}>
             Stop
           </Button>

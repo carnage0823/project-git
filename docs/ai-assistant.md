@@ -20,8 +20,9 @@ that sign-in: it only passes on what you type and what the agent prints.
   way. The preview before sending, the hidden secrets and the approvals below don't apply to it.
 - It keeps running while the panel is closed or another project is open. **Stop** ends it, and so
   does quitting the app. **Continue the last conversation** picks up where it was.
-- Help buttons such as **Explain** start the agent with that question. If it is already running, they
-  only type the question, and you press Enter.
+- Help buttons such as **Explain** start the agent with that question. If it is already running, the
+  question is typed in and sent, unless the agent is asking you something or you have typed something
+  yourself. Then you press Enter.
 - **Suggest a message** has the agent read your changes and put a commit message in the box. It never
   replaces what you typed, and you decide whether to commit. With a key or a free AI, choose
   **Use this message** under the answer.
