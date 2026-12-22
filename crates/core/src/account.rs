@@ -206,7 +206,12 @@ pub(crate) fn online(
 
 fn explain(stderr: &str) -> Error {
     let says = |words: &[&str]| words.iter().any(|word| stderr.contains(word));
-    let (kind, message) = if says(&["non-fast-forward", "fetch first", "[rejected]"]) {
+    let (kind, message) = if stderr.contains("refusing to allow") && stderr.contains("workflow") {
+        (
+            ErrorKind::NoAccess,
+            "This project has automation files (.github/workflows), and this account's token may not upload those. On GitHub, give the token the “workflow” permission, then upload again.",
+        )
+    } else if says(&["non-fast-forward", "fetch first", "[rejected]"]) {
         (
             ErrorKind::OnlineIsNewer,
             "The online copy has newer commits. Get updates first, then upload.",
@@ -243,8 +248,14 @@ fn explain(stderr: &str) -> Error {
 
 #[cfg(test)]
 mod tests {
-    use super::{Access, check_address, online};
+    use super::{Access, check_address, explain, online};
     use crate::Git;
+
+    #[test]
+    fn explains_a_token_that_may_not_upload_automation() {
+        let said = "! [remote rejected] main -> main (refusing to allow a Personal Access Token to create or update workflow `.github/workflows/check.yml` without `workflow` scope)";
+        assert!(explain(said).message.contains("“workflow” permission"));
+    }
 
     #[test]
     fn accepts_only_addresses_of_other_computers() {
