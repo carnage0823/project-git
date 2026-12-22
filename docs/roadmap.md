@@ -32,7 +32,7 @@
 - "While you were away" summary, clash alerts and a review checklist.
 - Known limit: agents with their own terminal can bypass the app; we can show those changes, not block them.
 
-## Release 4 onwards: Full Git coverage
+## Release 4 onwards: Full Git coverage *(First part done. [What is covered](git-coverage.md), and what is not yet)*
 - Guided flows: tidy commits, copy a commit, find what broke, recover lost work, who changed this line.
 - Searchable action library for everything else, with a public list showing available, planned and internal-only.
 - Force push and hard reset: show what could be lost, take a recovery point, and confirm twice.

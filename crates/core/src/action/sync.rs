@@ -25,12 +25,8 @@ pub(super) fn plan_upload(repository: &Repository, accounts: &dyn Accounts) -> R
             return Err(invalid("Everything here is already uploaded."));
         }
         Upload::Linked { ahead, .. } => {
-            let format = "--format=%(upstream:remotename)%00%(upstream:remoteref)";
-            let text = repository.ask(&["for-each-ref", format, &format!("refs/heads/{name}")])?;
-            let (remote, target) = text
-                .split_once('\0')
-                .ok_or_else(|| invalid("The online branch could not be found."))?;
-            (remote.to_owned(), target.to_owned(), false, Some(ahead))
+            let (remote, target) = route(repository, &name)?;
+            (remote, target, false, Some(ahead))
         }
         Upload::NotLinked | Upload::Gone { .. } => {
             let remote = repository
@@ -39,12 +35,6 @@ pub(super) fn plan_upload(repository: &Repository, accounts: &dyn Accounts) -> R
             (remote, format!("refs/heads/{name}"), true, None)
         }
     };
-    if remote == "." {
-        return Err(invalid(
-            "This branch is linked to another branch on this computer, not to an online copy.",
-        ));
-    }
-
     let hidden = format!("--remotes={remote}");
     let range = ["HEAD", "--not", &hidden];
     let count = match ahead {
@@ -83,7 +73,7 @@ pub(super) fn plan_upload(repository: &Repository, accounts: &dyn Accounts) -> R
             what_happens,
             cautions,
             can_undo: false,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done: format!("Uploaded “{name}”."),
         undo: None,
@@ -93,7 +83,22 @@ pub(super) fn plan_upload(repository: &Repository, accounts: &dyn Accounts) -> R
     .ready())
 }
 
-fn who(repository: &Repository, accounts: &dyn Accounts) -> Result<String> {
+/// The online copy and full name of the branch there that a branch is linked to.
+pub(super) fn route(repository: &Repository, name: &str) -> Result<(String, String)> {
+    let format = "--format=%(upstream:remotename)%00%(upstream:remoteref)";
+    let text = repository.ask(&["for-each-ref", format, &format!("refs/heads/{name}")])?;
+    match text.split_once('\0') {
+        Some((".", _)) => Err(invalid(
+            "This branch is linked to another branch on this computer, not to an online copy.",
+        )),
+        Some((remote, target)) if !remote.is_empty() && !target.is_empty() => {
+            Ok((remote.to_owned(), target.to_owned()))
+        }
+        _ => Err(invalid("This branch isn't linked to an online copy.")),
+    }
+}
+
+pub(super) fn who(repository: &Repository, accounts: &dyn Accounts) -> Result<String> {
     Ok(match repository.setting(SETTING)? {
         Some(id) => {
             let account = accounts.find(&id).ok_or_else(|| {
@@ -202,7 +207,7 @@ fn plan_merge(
             what_happens,
             cautions,
             can_undo: true,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done: if updating {
             format!("“{name}” is up to date.")
@@ -223,6 +228,7 @@ pub(super) fn plan_undo_combine(
 ) -> Result<Plan> {
     still_there(repository, after)?;
     clean(repository)?;
+    super::history::nothing_in_the_way(repository, after, before)?;
     Ok(Plan {
         preview: Preview {
             title: "Undo combining".into(),
@@ -232,7 +238,7 @@ pub(super) fn plan_undo_combine(
             ],
             cautions: vec![],
             can_undo: false,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done: "Went back to before combining.".into(),
         undo: None,
@@ -270,7 +276,7 @@ pub(super) fn plan_finish(repository: &Repository) -> Result<Plan> {
             what_happens: vec!["Your decisions are saved in the project's history.".into()],
             cautions: vec![],
             can_undo: unfinished == Unfinished::Merge,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done: "Finished.".into(),
         undo: (unfinished == Unfinished::Merge)
@@ -298,7 +304,7 @@ pub(super) fn plan_cancel_unfinished(repository: &Repository) -> Result<Plan> {
                 "Decisions you already made about clashes are dropped. A copy is kept under Safety.".into(),
             ],
             can_undo: false,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done: "Cancelled. The project is back to how it was.".into(),
         undo: None,
@@ -323,6 +329,6 @@ fn current(repository: &Repository, name: &str) -> Result<Upload> {
     found.and_then(|branch| branch.upload).ok_or_else(|| invalid("That branch no longer exists."))
 }
 
-fn commits(count: &str) -> String {
+pub(super) fn commits(count: &str) -> String {
     if count == "1" { "1 commit".into() } else { format!("{count} commits") }
 }

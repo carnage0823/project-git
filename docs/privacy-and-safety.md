@@ -22,6 +22,7 @@ If the keychain isn't available, signing in fails.
 | Risk | Protection |
 | --- | --- |
 | Losing uncommitted work | Actions that would overwrite it refuse, or make a safety copy first |
+| Going back to an earlier commit, or replacing or deleting something online | You see what could be lost and confirm twice. The commits are kept on this computer |
 | Something changes between the preview and your approval | The preview is worked out again. If it differs, nothing is done |
 | A project that tries to trick Git, through file names, links or settings | Names are never read as options, links that lead outside the project are not followed, and Git is started without a shell |
 | Uploading passwords, keys or huge files | A warning that covers every commit about to be uploaded |

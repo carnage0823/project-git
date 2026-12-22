@@ -1,0 +1,962 @@
+[
+  {
+    "command": "add",
+    "status": "here",
+    "what": "Choose which changes to commit",
+    "where": "Now"
+  },
+  {
+    "command": "am",
+    "status": "planned",
+    "what": "Apply commits received by email",
+    "where": ""
+  },
+  {
+    "command": "annotate",
+    "status": "here",
+    "what": "Another name for blame",
+    "where": "Files"
+  },
+  {
+    "command": "apply",
+    "status": "planned",
+    "what": "Apply a patch file",
+    "where": ""
+  },
+  {
+    "command": "archive",
+    "status": "planned",
+    "what": "Save a version as a zip file",
+    "where": ""
+  },
+  {
+    "command": "bisect",
+    "status": "here",
+    "what": "Find the commit that broke something",
+    "where": "More"
+  },
+  {
+    "command": "blame",
+    "status": "here",
+    "what": "See who last changed each line",
+    "where": "Files"
+  },
+  {
+    "command": "branch",
+    "status": "here",
+    "what": "Create, rename or delete a branch",
+    "where": "Side list"
+  },
+  {
+    "command": "bugreport",
+    "status": "planned",
+    "what": "Collect facts for a bug report about Git",
+    "where": ""
+  },
+  {
+    "command": "bundle",
+    "status": "planned",
+    "what": "Pack a project into one file, to pass on without the internet",
+    "where": ""
+  },
+  {
+    "command": "cat-file",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "check-attr",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "check-ignore",
+    "status": "here",
+    "what": "Ask why a file is hidden",
+    "where": "Hidden"
+  },
+  {
+    "command": "check-mailmap",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "check-ref-format",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "checkout",
+    "status": "here",
+    "what": "Open another branch, or bring back a file",
+    "where": "Side list, History"
+  },
+  {
+    "command": "checkout-index",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "cherry",
+    "status": "planned",
+    "what": "Find commits that are not on the other branch yet",
+    "where": ""
+  },
+  {
+    "command": "cherry-pick",
+    "status": "here",
+    "what": "Copy a commit to another branch",
+    "where": "History"
+  },
+  {
+    "command": "citool",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "clean",
+    "status": "here",
+    "what": "Delete new files, with Discard. Files hidden from Git are left alone",
+    "where": "Now"
+  },
+  {
+    "command": "clone",
+    "status": "here",
+    "what": "Download a project",
+    "where": "Start page"
+  },
+  {
+    "command": "column",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "commit",
+    "status": "here",
+    "what": "Save changes to the history, add to the last commit, or change its message",
+    "where": "Now, More"
+  },
+  {
+    "command": "commit-graph",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "commit-tree",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "config",
+    "status": "here",
+    "what": "Choose the account, name and email for one project",
+    "where": "Now"
+  },
+  {
+    "command": "count-objects",
+    "status": "planned",
+    "what": "See how much space a project takes",
+    "where": ""
+  },
+  {
+    "command": "credential",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "credential-cache",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "credential-osxkeychain",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "credential-store",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "daemon",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "describe",
+    "status": "planned",
+    "what": "Name a version by the nearest mark",
+    "where": ""
+  },
+  {
+    "command": "diagnose",
+    "status": "planned",
+    "what": "Collect technical facts about a project",
+    "where": ""
+  },
+  {
+    "command": "diff",
+    "status": "here",
+    "what": "See changed lines",
+    "where": "Now, History, Compare"
+  },
+  {
+    "command": "diff-files",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "diff-index",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "diff-tree",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "difftool",
+    "status": "planned",
+    "what": "See changes in another program",
+    "where": ""
+  },
+  {
+    "command": "fast-export",
+    "status": "planned",
+    "what": "Export a history for another system",
+    "where": ""
+  },
+  {
+    "command": "fast-import",
+    "status": "planned",
+    "what": "Import a history from another system",
+    "where": ""
+  },
+  {
+    "command": "fetch",
+    "status": "here",
+    "what": "Check for updates",
+    "where": "Now"
+  },
+  {
+    "command": "fetch-pack",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "filter-branch",
+    "status": "planned",
+    "what": "Rewrite the whole history. Risky, and Git itself advises against this command",
+    "where": ""
+  },
+  {
+    "command": "fmt-merge-msg",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "for-each-ref",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "for-each-repo",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "format-patch",
+    "status": "planned",
+    "what": "Save commits as files to send by email",
+    "where": ""
+  },
+  {
+    "command": "fsck",
+    "status": "planned",
+    "what": "Check a project for damage",
+    "where": ""
+  },
+  {
+    "command": "fsck-objects",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "gc",
+    "status": "planned",
+    "what": "Clean up to save space. Git also does this by itself",
+    "where": ""
+  },
+  {
+    "command": "get-tar-commit-id",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "gitk",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "grep",
+    "status": "planned",
+    "what": "Search inside all files",
+    "where": ""
+  },
+  {
+    "command": "gui",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "hash-object",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "help",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "hook",
+    "status": "planned",
+    "what": "Run a project's own checks by hand",
+    "where": ""
+  },
+  {
+    "command": "http-backend",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "http-fetch",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "http-push",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "imap-send",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "index-pack",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "init",
+    "status": "here",
+    "what": "Start using Git in a folder",
+    "where": "Start page"
+  },
+  {
+    "command": "init-db",
+    "status": "here",
+    "what": "An older name for init",
+    "where": "Start page"
+  },
+  {
+    "command": "interpret-trailers",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "log",
+    "status": "here",
+    "what": "See the history, of everything or of one file",
+    "where": "History, Files"
+  },
+  {
+    "command": "ls-files",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "ls-remote",
+    "status": "planned",
+    "what": "List what is online without downloading",
+    "where": ""
+  },
+  {
+    "command": "ls-tree",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "mailinfo",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "mailsplit",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "maintenance",
+    "status": "planned",
+    "what": "Clean up at regular times",
+    "where": ""
+  },
+  {
+    "command": "merge",
+    "status": "here",
+    "what": "Combine two branches",
+    "where": "Branch page"
+  },
+  {
+    "command": "merge-base",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "merge-file",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "merge-index",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "merge-octopus",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "merge-one-file",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "merge-ours",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "merge-recursive",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "merge-recursive-ours",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "merge-recursive-theirs",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "merge-resolve",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "merge-subtree",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "merge-tree",
+    "status": "here",
+    "what": "Check beforehand whether branches clash",
+    "where": "Compare, Branch page"
+  },
+  {
+    "command": "mergetool",
+    "status": "here",
+    "what": "Decide what to keep when two sides clash",
+    "where": "Now"
+  },
+  {
+    "command": "mktag",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "mktree",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "multi-pack-index",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "mv",
+    "status": "here",
+    "what": "Rename or move a file in your file manager, then commit",
+    "where": "Now"
+  },
+  {
+    "command": "name-rev",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "notes",
+    "status": "planned",
+    "what": "Attach notes to commits",
+    "where": ""
+  },
+  {
+    "command": "p4",
+    "status": "planned",
+    "what": "Exchange work with Perforce",
+    "where": ""
+  },
+  {
+    "command": "pack-objects",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "pack-redundant",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "pack-refs",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "patch-id",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "pickaxe",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "prune",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "prune-packed",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "pull",
+    "status": "here",
+    "what": "Get updates",
+    "where": "Now"
+  },
+  {
+    "command": "push",
+    "status": "here",
+    "what": "Upload, or replace the online copy",
+    "where": "Now, More"
+  },
+  {
+    "command": "quiltimport",
+    "status": "planned",
+    "what": "Import a series of patches made with Quilt",
+    "where": ""
+  },
+  {
+    "command": "range-diff",
+    "status": "planned",
+    "what": "Compare two versions of the same series of commits",
+    "where": ""
+  },
+  {
+    "command": "read-tree",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "rebase",
+    "status": "here",
+    "what": "Move a branch onto another",
+    "where": "More"
+  },
+  {
+    "command": "receive-pack",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "reflog",
+    "status": "here",
+    "what": "Recover lost work",
+    "where": "More"
+  },
+  {
+    "command": "remote",
+    "status": "here",
+    "what": "Connect to an online copy, or disconnect",
+    "where": "Now, More"
+  },
+  {
+    "command": "remote-ext",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "remote-fd",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "remote-ftp",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "remote-ftps",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "remote-http",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "remote-https",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "repack",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "replace",
+    "status": "planned",
+    "what": "Show another object in place of one",
+    "where": ""
+  },
+  {
+    "command": "request-pull",
+    "status": "planned",
+    "what": "Write a summary to ask for a merge",
+    "where": ""
+  },
+  {
+    "command": "rerere",
+    "status": "planned",
+    "what": "Remember how clashes were decided",
+    "where": ""
+  },
+  {
+    "command": "reset",
+    "status": "here",
+    "what": "Undo a commit, or go back to an earlier one",
+    "where": "Now, History"
+  },
+  {
+    "command": "restore",
+    "status": "here",
+    "what": "Discard changes, or bring back an old version of a file",
+    "where": "Now, History"
+  },
+  {
+    "command": "rev-list",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "rev-parse",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "revert",
+    "status": "here",
+    "what": "Reverse a commit",
+    "where": "History"
+  },
+  {
+    "command": "rm",
+    "status": "here",
+    "what": "Stop tracking a file. Delete it in your file manager, then commit",
+    "where": "Now, Hidden"
+  },
+  {
+    "command": "send-email",
+    "status": "planned",
+    "what": "Send commits by email",
+    "where": ""
+  },
+  {
+    "command": "send-pack",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "shell",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "shortlog",
+    "status": "planned",
+    "what": "See who made which commits",
+    "where": ""
+  },
+  {
+    "command": "show",
+    "status": "here",
+    "what": "See what one commit changed",
+    "where": "History"
+  },
+  {
+    "command": "show-branch",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "show-index",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "show-ref",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "sparse-checkout",
+    "status": "planned",
+    "what": "Keep only some folders of a large project",
+    "where": ""
+  },
+  {
+    "command": "stage",
+    "status": "here",
+    "what": "Another name for add",
+    "where": "Now"
+  },
+  {
+    "command": "stash",
+    "status": "here",
+    "what": "Set work aside and bring it back",
+    "where": "Now"
+  },
+  {
+    "command": "status",
+    "status": "here",
+    "what": "See what changed",
+    "where": "Now"
+  },
+  {
+    "command": "stripspace",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "submodule",
+    "status": "here",
+    "what": "Download the projects inside this one",
+    "where": "More"
+  },
+  {
+    "command": "subtree",
+    "status": "planned",
+    "what": "Keep another project inside a folder",
+    "where": ""
+  },
+  {
+    "command": "switch",
+    "status": "here",
+    "what": "Open another branch, or an old version",
+    "where": "Side list, History"
+  },
+  {
+    "command": "symbolic-ref",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "tag",
+    "status": "here",
+    "what": "Mark a version",
+    "where": "More, History"
+  },
+  {
+    "command": "unpack-file",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "unpack-objects",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "update-index",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "update-ref",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "update-server-info",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "upload-archive",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "upload-pack",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "var",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "verify-commit",
+    "status": "planned",
+    "what": "Check who signed a commit",
+    "where": ""
+  },
+  {
+    "command": "verify-pack",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  },
+  {
+    "command": "verify-tag",
+    "status": "planned",
+    "what": "Check who signed a version mark",
+    "where": ""
+  },
+  {
+    "command": "version",
+    "status": "here",
+    "what": "See which Git is installed",
+    "where": "Start page"
+  },
+  {
+    "command": "whatchanged",
+    "status": "here",
+    "what": "An older form of log",
+    "where": "History"
+  },
+  {
+    "command": "worktree",
+    "status": "here",
+    "what": "Open branches side by side in their own folders",
+    "where": "More"
+  },
+  {
+    "command": "write-tree",
+    "status": "internal",
+    "what": "",
+    "where": ""
+  }
+]

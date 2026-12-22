@@ -90,6 +90,15 @@ export function CommitBox({ project }: { project: Overview }) {
                 <p className="text-sm text-muted">
                   A commit is a saved point in the project's history.
                 </p>
+                {project.commits.length > 0 && project.head.kind === "branch" && (
+                  <Button
+                    look="quiet"
+                    disabled={busy || chosen.length === 0}
+                    onClick={() => propose({ type: "addToLastCommit", paths: chosen })}
+                  >
+                    Add to the last commit
+                  </Button>
+                )}
                 <AskButton
                   about={{ kind: "changes", paths: chosen }}
                   question="Suggest a commit for these changes, with a clear message."

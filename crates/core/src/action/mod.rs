@@ -14,11 +14,16 @@ mod branch;
 mod clash;
 mod commit;
 mod files;
+mod folder;
 mod hide;
+mod history;
 mod log;
+mod online;
+mod search;
 mod settings;
 mod suggestion;
 mod sync;
+mod tag;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -35,6 +40,7 @@ use crate::{Error, ErrorKind, Repository, Result};
 pub use clash::Keep;
 pub use log::Done;
 use log::Log;
+pub use search::Verdict;
 pub use suggestion::Suggestion;
 
 /// Something that can be asked for.
@@ -112,6 +118,79 @@ pub enum Action {
         line: usize,
         text: String,
     },
+    /// Takes back what one commit changed, with a new commit.
+    ReverseCommit {
+        id: String,
+    },
+    CopyCommit {
+        id: String,
+    },
+    /// These three only work on commits that are not uploaded.
+    ChangeMessage {
+        message: String,
+    },
+    AddToLastCommit {
+        paths: Vec<String>,
+    },
+    JoinCommits {
+        /// The oldest one. Everything newer is included.
+        first: String,
+        message: String,
+    },
+    MoveOnto {
+        branch: String,
+    },
+    /// Drops everything after a commit from the open branch.
+    GoBackTo {
+        id: String,
+    },
+    OpenCommit {
+        id: String,
+    },
+    RestoreFile {
+        id: String,
+        path: String,
+    },
+    RenameBranch {
+        name: String,
+        to: String,
+    },
+    CreateTag {
+        name: String,
+        id: String,
+        message: String,
+    },
+    DeleteTag {
+        name: String,
+    },
+    UploadTag {
+        name: String,
+    },
+    AddFolder {
+        branch: String,
+        create: bool,
+    },
+    RemoveFolder {
+        folder: PathBuf,
+    },
+    RemoveAside {
+        id: String,
+    },
+    StartSearch {
+        works: String,
+        broken: String,
+    },
+    AnswerSearch {
+        verdict: Verdict,
+    },
+    ReplaceOnline,
+    DeleteOnlineBranch {
+        branch: String,
+    },
+    GetFullHistory,
+    GetParts,
+    /// Forgets the address of the online copy.
+    Disconnect,
 }
 
 /// Who asked for an action. Shown to the person who approves it.
@@ -124,13 +203,15 @@ pub enum Requester {
 }
 
 /// What an action will do, in words for someone who does not know Git.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Preview {
     pub title: String,
     pub what_happens: Vec<String>,
     pub cautions: Vec<String>,
     pub can_undo: bool,
+    /// Something could be lost for good, so the person must confirm twice.
+    pub danger: bool,
     /// What will be run, for the "Details" section. Filled in from the steps.
     pub git_commands: Vec<String>,
 }
@@ -220,6 +301,32 @@ enum Undo {
         after: Option<String>,
         untracked: Vec<String>,
     },
+    /// The branch was at `before`, and an action moved it.
+    Rewind {
+        before: String,
+        after: String,
+    },
+    RenameBranch {
+        from: String,
+        to: String,
+    },
+    CreateTag {
+        name: String,
+    },
+    DeleteTag {
+        name: String,
+        object: String,
+    },
+    AddFolder {
+        folder: PathBuf,
+    },
+    Disconnect {
+        address: String,
+    },
+    RemoveAside {
+        id: String,
+        name: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -232,6 +339,14 @@ enum Step {
     MayClash(Vec<String>),
     /// A Git command that talks to the online copy as the project's account.
     Online(Vec<String>),
+    /// A step of a search. Git reports "only skipped versions are left" as a failure.
+    Search(Vec<String>),
+    /// Replaces the commits after `base`, up to `head`, by one with the same contents.
+    Join {
+        head: String,
+        base: Option<String>,
+        message: String,
+    },
     /// Replace a text file, or delete it if there is no text.
     Write {
         file: TextFile,
@@ -265,7 +380,7 @@ impl Step {
                     input.trim_end_matches('\0').replace('\0', "\n  ")
                 )
             }
-            Self::MayClash(arguments) | Self::Online(arguments) => {
+            Self::MayClash(arguments) | Self::Online(arguments) | Self::Search(arguments) => {
                 format!("git {}", arguments.join(" "))
             }
             Self::Write { file, text } => {
@@ -279,6 +394,12 @@ impl Step {
                 }
             }
             Self::Delete(paths) => format!("delete\n  {}", paths.join("\n  ")),
+            Self::Join { head, base, message } => {
+                let parent = base.as_ref().map(|base| format!(" -p {base}")).unwrap_or_default();
+                format!(
+                    "git commit-tree {head}^{{tree}}{parent}\n  {message}\ngit update-ref HEAD (the new commit) {head}"
+                )
+            }
         }
     }
 
@@ -293,6 +414,17 @@ impl Step {
                 let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
                 let result = repository.git.change(&repository.folder, &arguments);
                 if result.is_err() && clashes(repository)? == 0 {
+                    // These stop halfway if the result would be empty.
+                    if let [command @ ("revert" | "cherry-pick"), ..] = arguments[..] {
+                        let _ = repository.git.change(&repository.folder, &[command, "--abort"]);
+                        return Err(result.err().map_or_else(
+                            || invalid(""),
+                            |error| {
+                                invalid("Git could not do this, perhaps because the branch already has these changes. Nothing was changed.")
+                                    .with_detail(error.detail.as_deref().unwrap_or_default())
+                            },
+                        ));
+                    }
                     result?;
                 }
             }
@@ -303,6 +435,31 @@ impl Step {
                 };
                 let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
                 online(&repository.git, &repository.folder, &arguments, access.as_ref())?;
+            }
+            Self::Search(arguments) => {
+                let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+                let output = repository.git.patient().run(&repository.folder, &arguments)?;
+                if !matches!(output.status.code(), Some(0 | 2)) {
+                    return Err(Error::new(
+                        ErrorKind::GitFailed,
+                        "Git could not complete this step.",
+                    )
+                    .with_detail(&output.stderr));
+                }
+            }
+            Self::Join { head, base, message } => {
+                let tree = format!("{head}^{{tree}}");
+                let mut arguments = vec!["commit-tree", &tree, "-F", "-"];
+                if let Some(base) = base {
+                    arguments.extend(["-p", base]);
+                }
+                let extra = Extra { input: Some(message), ..Extra::default() };
+                let new = repository.git.change_with(&repository.folder, &arguments, &extra)?;
+                let note = "branchboard: join commits";
+                // Stops if the branch has moved in the meantime.
+                repository
+                    .git
+                    .change(&repository.folder, &["update-ref", "-m", note, "HEAD", &new, head])?;
             }
             Self::Write { file, text } => repository.write_text(file, text.as_deref())?,
             Self::Delete(paths) => {
@@ -453,9 +610,22 @@ impl ActionDesk {
     }
 
     /// Carries out a proposal. Call this only when the person has just approved it.
+    /// Refuses if the preview says that something could be lost for good.
     pub fn approve(&self, id: u64) -> Result<Outcome> {
+        self.approve_if(id, false)
+    }
+
+    /// Like [`Self::approve`], after the person has confirmed a second time.
+    pub fn approve_danger(&self, id: u64) -> Result<Outcome> {
+        self.approve_if(id, true)
+    }
+
+    fn approve_if(&self, id: u64, sure: bool) -> Result<Outcome> {
         let (pending, folder_lock) = {
             let mut state = lock(&self.state);
+            if !sure && state.pending.get(&id).is_some_and(|pending| pending.preview.danger) {
+                return Err(invalid("Confirm that you have read what could be lost."));
+            }
             // Taking it out means that one approval can never run twice.
             let pending = state.pending.remove(&id).ok_or_else(|| {
                 Error::new(
@@ -588,6 +758,43 @@ impl ActionDesk {
                 Action::RemoveHideRule { file, line, text } => {
                     hide::plan_remove_rule(repository, file.as_deref(), *line, text)
                 }
+                Action::ReverseCommit { id } => history::plan_reverse(repository, id),
+                Action::CopyCommit { id } => history::plan_copy(repository, id),
+                Action::ChangeMessage { message } => {
+                    history::plan_change_message(repository, message)
+                }
+                Action::AddToLastCommit { paths } => history::plan_add_to_last(repository, paths),
+                Action::JoinCommits { first, message } => {
+                    history::plan_join(repository, first, message)
+                }
+                Action::MoveOnto { branch } => history::plan_move_onto(repository, branch),
+                Action::GoBackTo { id } => history::plan_rewind(repository, id),
+                Action::OpenCommit { id } => history::plan_open_commit(repository, id),
+                Action::RestoreFile { id, path } => files::plan_restore_file(repository, id, path),
+                Action::RenameBranch { name, to } => branch::plan_rename(repository, name, to),
+                Action::CreateTag { name, id, message } => {
+                    tag::plan_create(repository, name, id, message)
+                }
+                Action::DeleteTag { name } => tag::plan_delete(repository, name),
+                Action::UploadTag { name } => {
+                    online::plan_upload_tag(repository, &*self.accounts, name)
+                }
+                Action::AddFolder { branch, create } => {
+                    folder::plan_add(repository, branch, *create)
+                }
+                Action::RemoveFolder { folder } => folder::plan_remove(repository, folder),
+                Action::RemoveAside { id } => aside::plan_remove(repository, id),
+                Action::StartSearch { works, broken } => {
+                    search::plan_start(repository, works, broken)
+                }
+                Action::AnswerSearch { verdict } => search::plan_answer(repository, *verdict),
+                Action::ReplaceOnline => online::plan_replace(repository, &*self.accounts),
+                Action::DeleteOnlineBranch { branch } => {
+                    online::plan_delete_branch(repository, &*self.accounts, branch)
+                }
+                Action::GetFullHistory => online::plan_full_history(repository, &*self.accounts),
+                Action::GetParts => online::plan_get_parts(repository, &*self.accounts),
+                Action::Disconnect => settings::plan_forget_address(repository),
             },
             Operation::Undo(entry) => match &entry.undo {
                 Some(Undo::CreateBranch { name, commit }) => {
@@ -617,6 +824,19 @@ impl ActionDesk {
                     after.as_deref(),
                     untracked,
                 ),
+                Some(Undo::Rewind { before, after }) => {
+                    history::plan_undo_rewind(repository, before, after)
+                }
+                Some(Undo::RenameBranch { from, to }) => branch::plan_rename(repository, to, from),
+                Some(Undo::CreateTag { name }) => tag::plan_delete(repository, name),
+                Some(Undo::DeleteTag { name, object }) => {
+                    tag::plan_undo_delete(repository, name, object)
+                }
+                Some(Undo::Disconnect { address }) => settings::plan_connect(repository, address),
+                Some(Undo::AddFolder { folder }) => folder::plan_remove(repository, folder),
+                Some(Undo::RemoveAside { id, name }) => {
+                    aside::plan_undo_remove(repository, id, name)
+                }
                 None => Err(invalid("This can't be undone.")),
             },
         }
@@ -632,6 +852,9 @@ impl Undo {
             }
             Self::Combine { before, .. } => {
                 Self::Combine { before, after: repository.commit("HEAD")? }
+            }
+            Self::Rewind { before, .. } => {
+                Self::Rewind { before, after: repository.commit("HEAD")? }
             }
             Self::SetAside { .. } => Self::SetAside { id: repository.commit("refs/stash")? },
             other => other,

@@ -70,7 +70,7 @@ pub(super) fn plan_discard(repository: &Repository, paths: &[String]) -> Result<
                 "Changes that aren't committed will be removed from these files.".into(),
             ],
             can_undo: true,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done: "Discarded the changes.".into(),
         undo: Some(Undo::Files { paths: touched.into_iter().collect() }),
@@ -134,13 +134,56 @@ pub(super) fn plan_restore(
             ],
             cautions,
             can_undo: true,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done: "Brought back the earlier version.".into(),
         undo: Some(Undo::Files { paths: files.clone() }),
         steps: vec![Step::with_paths(
             &["restore", &format!("--source={}", snapshot.id), "--worktree"],
             &files,
+        )],
+        changes_files: true,
+    }
+    .ready())
+}
+
+/// Puts one file back to how it was in a commit.
+pub(super) fn plan_restore_file(repository: &Repository, id: &str, path: &str) -> Result<Plan> {
+    let commit = super::history::describe(repository, &repository.commit(id)?)?;
+    super::history::not_halfway(repository)?;
+    let args = ["--literal-pathspecs", "ls-tree", "--name-only", "-z", &commit.id, "--", path];
+    if repository.ask(&args)?.trim_end_matches('\0') != path {
+        return Err(invalid(format!("“{path}” was not in the project then.")));
+    }
+    if !repository.is_kept(path) {
+        return Err(invalid(format!(
+            "“{path}” looks private or is very large, so the app won't replace it."
+        )));
+    }
+    let known = repository.ask(&["--literal-pathspecs", "ls-files", "-z", "--", path])?;
+    let is_there = repository.folder.join(path).symlink_metadata().is_ok();
+    let is_new = repository.changes()?.iter().any(|change| change.path == path);
+    if is_there && known.is_empty() && !is_new {
+        return Err(invalid(format!(
+            "“{path}” is hidden from Git now, so there would be no copy of it. Move it first."
+        )));
+    }
+    Ok(Plan {
+        preview: Preview {
+            title: format!("Bring back “{path}” from an earlier version"),
+            what_happens: vec![
+                format!("The file becomes what it was in “{}”.", commit.message),
+                "Nothing is committed yet, so you can look at it first.".into(),
+            ],
+            cautions: vec!["What is in this file now will be replaced.".into()],
+            can_undo: true,
+            ..Preview::default()
+        },
+        done: format!("Brought back “{path}”."),
+        undo: Some(Undo::Files { paths: vec![path.into()] }),
+        steps: vec![Step::with_paths(
+            &["restore", &format!("--source={}", commit.id), "--worktree"],
+            &[path.into()],
         )],
         changes_files: true,
     }
@@ -203,7 +246,7 @@ pub(super) fn plan_undo_files(
                 "Anything you changed in these files since then will be replaced.".into(),
             ],
             can_undo: true,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done: "Undone.".into(),
         undo: Some(Undo::Files { paths: paths.to_vec() }),

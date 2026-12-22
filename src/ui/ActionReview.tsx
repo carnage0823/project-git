@@ -1,5 +1,5 @@
 import { Dialog } from "radix-ui";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Requester } from "../api";
 import { useStore } from "../store";
 import { Button } from "./Button";
@@ -20,6 +20,8 @@ function requesterText(requester: Requester) {
 export function ActionReview() {
   const { proposal, busy, approve, cancel, later } = useStore();
   const cancelButton = useRef<HTMLButtonElement>(null);
+  const [sure, setSure] = useState(false);
+  useEffect(() => setSure(false), [proposal]);
   if (!proposal) return null;
   const { preview, folder, requester } = proposal;
 
@@ -58,6 +60,17 @@ export function ActionReview() {
           <p className="mt-4 text-sm text-muted">
             {preview.canUndo ? "You can undo this afterwards." : "This can't be undone from here."}
           </p>
+          {preview.danger && (
+            <label className="mt-4 flex items-start gap-2 rounded-xl border border-danger p-4 text-sm font-medium">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={sure}
+                onChange={(event) => setSure(event.target.checked)}
+              />
+              I have read what could be lost, and want this.
+            </label>
+          )}
           <Details>{preview.gitCommands.join("\n")}</Details>
 
           <div className="mt-6 flex justify-end gap-2">
@@ -69,7 +82,11 @@ export function ActionReview() {
             <Button ref={cancelButton} onClick={cancel} disabled={busy}>
               {requester.kind === "agent" ? "Decline" : "Cancel"}
             </Button>
-            <Button look="primary" onClick={approve} disabled={busy}>
+            <Button
+              look="primary"
+              onClick={() => approve(sure)}
+              disabled={busy || (preview.danger && !sure)}
+            >
               Approve
             </Button>
           </div>

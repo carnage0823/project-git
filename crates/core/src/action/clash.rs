@@ -58,7 +58,7 @@ pub(super) fn plan_resolve(repository: &Repository, path: &str, keep: &Keep) -> 
             ],
             cautions: vec![],
             can_undo: true,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done: format!("Saved your decision for “{path}”."),
         undo: Some(Undo::Resolve { path: path.into() }),
@@ -78,7 +78,7 @@ pub(super) fn plan_undo_resolve(repository: &Repository, path: &str) -> Result<P
             what_happens: vec![format!("“{path}” goes back to showing both versions.")],
             cautions: vec!["Edits you made to it since are replaced.".into()],
             can_undo: false,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done: format!("“{path}” needs a decision again."),
         undo: None,

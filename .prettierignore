@@ -3,3 +3,4 @@ target
 src-tauri
 package-lock.json
 *.md
+docs/git-coverage.md

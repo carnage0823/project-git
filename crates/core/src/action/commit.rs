@@ -60,7 +60,7 @@ pub(super) fn plan_commit(
             ],
             cautions,
             can_undo: true,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done: format!("Committed {count}."),
         undo: Some(Undo::Commit {
@@ -93,7 +93,7 @@ pub(super) fn plan_undo_commit(
             ],
             cautions: vec![],
             can_undo: false,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done: "Undid the commit. Its changes are still in your files.".into(),
         undo: None,

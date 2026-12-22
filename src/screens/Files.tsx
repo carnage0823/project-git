@@ -8,6 +8,7 @@ import { CodeView } from "../ui/CodeView";
 import { Notice } from "../ui/Notice";
 import { Empty } from "../ui/Section";
 import { AskButton } from "../ui/AskButton";
+import { FileHistory, Origins } from "./FilePast";
 import { HideFile } from "./Hidden";
 import { useLoad } from "../useLoad";
 import { ago, count, sizeText } from "../words";
@@ -207,6 +208,7 @@ function FileRow({ kind, name, faded, selected, open, children }: RowProps) {
 type PreviewProps = { project: Overview; path: string; close: () => void };
 
 function Preview({ project, path, close }: PreviewProps) {
+  const [view, setView] = useState<"text" | "origins" | "history">("text");
   const { value, error } = useLoad(`${project.folder}\n${path}\n${project.readAt}`, () =>
     api.previewFile(project.folder, path),
   );
@@ -238,7 +240,25 @@ function Preview({ project, path, close }: PreviewProps) {
           Explain this file
         </AskButton>
       </div>
-      <div className="overflow-hidden rounded-xl border border-line bg-surface">{content}</div>
+      <div className="mb-2 flex flex-wrap gap-2" role="group" aria-label="What to show">
+        {(["text", "origins", "history"] as const).map((name) => (
+          <Button
+            key={name}
+            look={view === name ? "secondary" : "quiet"}
+            aria-pressed={view === name}
+            onClick={() => setView(name)}
+          >
+            {{ text: "File", origins: "Who changed each line", history: "Earlier versions" }[name]}
+          </Button>
+        ))}
+      </div>
+      {view === "origins" ? (
+        <Origins project={project} path={path} />
+      ) : view === "history" ? (
+        <FileHistory project={project} path={path} />
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-line bg-surface">{content}</div>
+      )}
     </section>
   );
 }

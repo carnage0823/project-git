@@ -128,7 +128,38 @@ export type Action =
   | { type: "bringBack"; id: string }
   | { type: "deleteBranch"; name: string }
   | { type: "hide"; what: Hide[]; who: HideFor; stopTracking: boolean }
-  | { type: "removeHideRule"; file: string | null; line: number; text: string };
+  | { type: "removeHideRule"; file: string | null; line: number; text: string }
+  | { type: "reverseCommit" | "copyCommit" | "goBackTo" | "openCommit" | "removeAside"; id: string }
+  | { type: "changeMessage"; message: string }
+  | { type: "addToLastCommit"; paths: string[] }
+  | { type: "joinCommits"; first: string; message: string }
+  | { type: "moveOnto" | "deleteOnlineBranch"; branch: string }
+  | { type: "restoreFile"; id: string; path: string }
+  | { type: "renameBranch"; name: string; to: string }
+  | { type: "createTag"; name: string; id: string; message: string }
+  | { type: "deleteTag" | "uploadTag"; name: string }
+  | { type: "addFolder"; branch: string; create: boolean }
+  | { type: "removeFolder"; folder: string }
+  | { type: "startSearch"; works: string; broken: string }
+  | { type: "answerSearch"; verdict: Verdict }
+  | { type: "replaceOnline" | "getFullHistory" | "getParts" | "disconnect" };
+
+export type Verdict = "works" | "broken" | "skip";
+
+/** How a search for the commit that broke something is going. */
+export type Search = { trying: Commit; stepsLeft: number; found: Commit | null; stuck: boolean };
+
+/** Lines that were last changed by the same commit. */
+export type Origin = {
+  commit: string | null;
+  author: string;
+  time: number;
+  message: string;
+  firstLine: number;
+  lines: string[];
+};
+
+export type VersionMark = { name: string; commit: string; time: number; message: string };
 
 export type Keep = { kind: "ours" } | { kind: "theirs" } | { kind: "text"; text: string };
 
@@ -194,6 +225,8 @@ export type Preview = {
   whatHappens: string[];
   cautions: string[];
   canUndo: boolean;
+  /** Something could be lost for good, so the person confirms twice. */
+  danger: boolean;
   gitCommands: string[];
 };
 
@@ -242,7 +275,16 @@ export const proposeAction = (folder: string, action: Action) =>
   invoke<Proposal>("propose_action", { folder, action });
 export const proposeUndo = (folder: string, undoId: number) =>
   invoke<Proposal>("propose_undo", { folder, undoId });
-export const approveAction = (id: number) => invoke<Outcome>("approve_action", { id });
+export const approveAction = (id: number, sure: boolean) =>
+  invoke<Outcome>("approve_action", { id, sure });
+
+export const readSearch = (folder: string) => invoke<Search | null>("read_search", { folder });
+export const lostWork = (folder: string) => invoke<Commit[]>("lost_work", { folder });
+export const readOrigins = (folder: string, path: string) =>
+  invoke<Origin[]>("read_origins", { folder, path });
+export const fileHistory = (folder: string, path: string) =>
+  invoke<Commit[]>("file_history", { folder, path });
+export const versionMarks = (folder: string) => invoke<VersionMark[]>("version_marks", { folder });
 export const cancelAction = (id: number) => invoke<void>("cancel_action", { id });
 
 /** Requests from outside agents that wait for the person. */

@@ -5,6 +5,7 @@ import {
   EyeOff,
   House,
   LifeBuoy,
+  Wrench,
 } from "lucide-react";
 import type { Overview } from "../api";
 import { type Tab, useStore } from "../store";
@@ -15,6 +16,7 @@ import { CurrentBranch } from "./CurrentBranch";
 import { Files } from "./Files";
 import { Hidden } from "./Hidden";
 import { History } from "./History";
+import { More } from "./More";
 import { Safety } from "./Safety";
 import { Sidebar } from "./Sidebar";
 
@@ -25,6 +27,7 @@ const tabs: { tab: Tab; name: string; Icon: typeof House }[] = [
   { tab: "compare", name: "Compare", Icon: GitCompare },
   { tab: "hidden", name: "Hidden", Icon: EyeOff },
   { tab: "safety", name: "Safety", Icon: LifeBuoy },
+  { tab: "more", name: "More", Icon: Wrench },
 ];
 
 export function Project({ project }: { project: Overview }) {
@@ -72,6 +75,8 @@ export function Project({ project }: { project: Overview }) {
               <Hidden project={project} />
             ) : tab === "safety" ? (
               <Safety project={project} />
+            ) : tab === "more" ? (
+              <More project={project} />
             ) : (
               <CurrentBranch project={project} />
             )}

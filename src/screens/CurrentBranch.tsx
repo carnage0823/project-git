@@ -13,6 +13,7 @@ import { CommitBox } from "./CommitBox";
 import { FolderLabel } from "./FolderLabel";
 import { Meanwhile } from "./Meanwhile";
 import { ProjectAccount } from "./ProjectAccount";
+import { SearchPanel } from "./SearchPanel";
 
 export function CurrentBranch({ project }: { project: Overview }) {
   const { propose, checkOnline, showFolder, busy } = useStore();
@@ -68,7 +69,8 @@ export function CurrentBranch({ project }: { project: Overview }) {
       </div>
 
       <div className="mt-4 space-y-2 empty:hidden">
-        {unfinished && (
+        {unfinished === "bisect" && <SearchPanel project={project} />}
+        {unfinished && unfinished !== "bisect" && (
           <Notice
             tone="caution"
             action={
@@ -76,15 +78,13 @@ export function CurrentBranch({ project }: { project: Overview }) {
                 <Button onClick={() => propose({ type: "cancelUnfinished" })} disabled={busy}>
                   Cancel it
                 </Button>
-                {unfinished !== "bisect" && (
-                  <Button
-                    look="primary"
-                    onClick={() => propose({ type: "finish" })}
-                    disabled={busy || clashes > 0}
-                  >
-                    Finish
-                  </Button>
-                )}
+                <Button
+                  look="primary"
+                  onClick={() => propose({ type: "finish" })}
+                  disabled={busy || clashes > 0}
+                >
+                  Finish
+                </Button>
               </div>
             }
           >
@@ -100,7 +100,14 @@ export function CurrentBranch({ project }: { project: Overview }) {
           </Notice>
         )}
         {project.shallow && (
-          <Notice tone="caution">
+          <Notice
+            tone="caution"
+            action={
+              <Button onClick={() => propose({ type: "getFullHistory" })} disabled={busy}>
+                Download the rest
+              </Button>
+            }
+          >
             Only the latest part of this project's history is on this computer.
           </Notice>
         )}
@@ -119,6 +126,14 @@ export function CurrentBranch({ project }: { project: Overview }) {
                 <span className="min-w-0 flex-1 break-words">
                   {aside.name} <span className="text-muted">{ago(aside.time)}</span>
                 </span>
+                <Button
+                  look="quiet"
+                  onClick={() => propose({ type: "removeAside", id: aside.id })}
+                  disabled={busy}
+                  aria-label={`Remove ${aside.name}`}
+                >
+                  Remove
+                </Button>
                 <Button
                   onClick={() => propose({ type: "bringBack", id: aside.id })}
                   disabled={busy}

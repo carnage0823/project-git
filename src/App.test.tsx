@@ -17,6 +17,7 @@ const proposal: Proposal = {
     whatHappens: ["A new branch called “idea” will start from “main”."],
     cautions: [],
     canUndo: true,
+    danger: false,
     gitCommands: ["git branch --no-track idea abc"],
   },
 };
@@ -366,7 +367,7 @@ test("every tab can be used with a screen reader", async () => {
     }),
   });
   const user = await openProject();
-  for (const tab of ["Now", "Files", "History", "Compare", "Hidden", "Safety"]) {
+  for (const tab of ["Now", "Files", "History", "Compare", "Hidden", "Safety", "More"]) {
     await user.click(screen.getByRole("button", { name: tab }));
     expect(await screen.findAllByRole("heading", { level: 1 })).toHaveLength(1);
     // The simulated browser has no layout, so contrast can't be checked here.
@@ -475,6 +476,44 @@ test("connecting agents is off until the person turns it on", async () => {
   await user.click(box);
   await user.click(await screen.findByRole("button", { name: "Copy setup for Claude Code" }));
   expect(await screen.findByText(/Copied. Paste it into a terminal/)).toBeVisible();
+});
+
+test("a dangerous action needs a second confirmation", async () => {
+  const danger = { ...proposal, preview: { ...proposal.preview, danger: true } };
+  answers.propose_action = () => danger;
+  const user = await previewBranch();
+  const approve = screen.getByRole("button", { name: "Approve" });
+  expect(approve).toBeDisabled();
+  await user.click(screen.getByRole("checkbox", { name: /could be lost/ }));
+  await user.click(approve);
+  await expect.poll(() => calls).toContain("approve_action");
+});
+
+test("the library finds actions by plain words and by Git's own", async () => {
+  answers.lost_work = () => project.commits;
+  const user = await openProject();
+  await user.click(screen.getByRole("button", { name: "More" }));
+  const search = screen.getByRole("searchbox", { name: "Search actions" });
+  await user.type(search, "git reflog");
+  expect(screen.queryByText("Version marks")).toBeNull();
+  await user.click(screen.getByText("Recover lost work", { selector: "summary *" }));
+  await user.click(await screen.findByRole("button", { name: "Bring back" }));
+  await user.type(screen.getByLabelText("Name for its branch"), "found{Enter}");
+  await expect.poll(() => calls).toContain("propose_action");
+  await user.click(await screen.findByRole("button", { name: "Cancel" }));
+  await user.clear(search);
+  await user.type(search, "zip");
+  expect(screen.getByText("Not yet")).toBeVisible();
+});
+
+test("a search for what broke asks one question at a time", async () => {
+  const [trying] = project.commits;
+  answers.read_project = () => ({ ...project, unfinished: "bisect" });
+  answers.read_search = () => ({ trying, stepsLeft: 2, found: null, stuck: false });
+  const user = await openProject();
+  expect(await screen.findByText(/Does it work/)).toHaveTextContent("Add cart");
+  await user.click(screen.getByRole("button", { name: "It's broken" }));
+  expect(calls).toContain("propose_action");
 });
 
 test("describes rules in plain words", () => {

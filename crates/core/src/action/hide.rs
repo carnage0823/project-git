@@ -84,7 +84,7 @@ pub(super) fn plan_hide(
             what_happens,
             cautions,
             can_undo: true,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done: if showing { "Git can see it again." } else { "Hidden from Git." }.into(),
         undo: Some(Undo::Text { file, before, after: Some(text), untracked }),
@@ -137,7 +137,7 @@ pub(super) fn plan_remove_rule(
             ],
             cautions: vec![],
             can_undo: true,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done: "Removed the rule.".into(),
         undo: Some(Undo::Text {
@@ -172,7 +172,7 @@ pub(super) fn plan_undo_text(
             what_happens: vec!["The list of hidden files goes back to how it was before.".into()],
             cautions: vec![],
             can_undo: false,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done: "Put the earlier rules back.".into(),
         undo: None,

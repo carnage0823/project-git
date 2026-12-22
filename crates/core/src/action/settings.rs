@@ -87,7 +87,7 @@ fn change(
             what_happens,
             cautions: vec![],
             can_undo: true,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done,
         undo: Some(Undo::Settings { before }),
@@ -117,7 +117,7 @@ pub(super) fn plan_connect(repository: &Repository, address: &str) -> Result<Pla
             ],
             cautions: vec![],
             can_undo: true,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done: "Connected the project.".into(),
         undo: Some(Undo::Connect { address: address.into() }),
@@ -140,7 +140,7 @@ pub(super) fn plan_disconnect(repository: &Repository, address: &str) -> Result<
             ],
             cautions: vec![],
             can_undo: false,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done: "Disconnected the project.".into(),
         undo: None,
@@ -148,6 +148,29 @@ pub(super) fn plan_disconnect(repository: &Repository, address: &str) -> Result<
         changes_files: false,
     }
     .ready())
+}
+
+/// Like [`plan_disconnect`], for a connection that this app may not have made.
+pub(super) fn plan_forget_address(repository: &Repository) -> Result<Plan> {
+    if repository.ask(&["remote"])? != "origin" {
+        return Err(invalid(
+            "This only works for projects with one online copy that has the usual name.",
+        ));
+    }
+    let address = local(repository, "remote.origin.url")?
+        .ok_or_else(|| invalid("The address of the online copy could not be read."))?;
+    let shown = crate::error::redact_credentials(&address);
+    let mut plan = plan_disconnect(repository, &address)?;
+    plan.preview.what_happens[0] = format!("This project will no longer be connected to {shown}.");
+    plan.preview.cautions = vec![
+        "The list of online branches disappears, and branches are no longer linked to them.".into(),
+    ];
+    // An address with a password in it must not be written to the undo list.
+    if shown == address {
+        plan.preview.can_undo = true;
+        plan.undo = Some(Undo::Disconnect { address });
+    }
+    Ok(plan)
 }
 
 fn local(repository: &Repository, name: &str) -> Result<Option<String>> {

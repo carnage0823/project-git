@@ -14,6 +14,7 @@ use branchboard_core::account::{self, Account, Accounts, Identity};
 use branchboard_core::action::{Action, ActionDesk, Done, Outcome, Proposal, Requester};
 use branchboard_core::clash::Clash;
 use branchboard_core::diff::{CommitDetails, Comparison, DiffSource, FileDiff, HistoryQuery};
+use branchboard_core::explore::{Origin, Search, VersionMark};
 use branchboard_core::files::{Entry, FilePreview};
 use branchboard_core::ignore::{Reason, Rule, Suggestion};
 use branchboard_core::news::{ClashAlert, Review};
@@ -172,9 +173,10 @@ fn propose_undo(desk: State<'_, Arc<ActionDesk>>, folder: &Path, undo_id: u64) -
 }
 
 /// Only the Approve button may lead here. Never offer this to an AI tool.
+/// `sure` means that the person also ticked the box about what could be lost.
 #[tauri::command(async)]
-fn approve_action(desk: State<'_, Arc<ActionDesk>>, id: u64) -> Result<Outcome> {
-    desk.approve(id)
+fn approve_action(desk: State<'_, Arc<ActionDesk>>, id: u64, sure: bool) -> Result<Outcome> {
+    if sure { desk.approve_danger(id) } else { desk.approve(id) }
 }
 
 #[tauri::command(async)]
@@ -236,6 +238,31 @@ fn clash_alerts(folder: &Path) -> Result<Vec<ClashAlert>> {
 #[tauri::command(async)]
 fn review_branch(folder: &Path, branch: &str) -> Result<Review> {
     open(folder)?.review(branch)
+}
+
+#[tauri::command(async)]
+fn read_search(folder: &Path) -> Result<Option<Search>> {
+    open(folder)?.search()
+}
+
+#[tauri::command(async)]
+fn lost_work(folder: &Path) -> Result<Vec<Commit>> {
+    open(folder)?.lost_work()
+}
+
+#[tauri::command(async)]
+fn read_origins(folder: &Path, path: &str) -> Result<Vec<Origin>> {
+    open(folder)?.origins(path)
+}
+
+#[tauri::command(async)]
+fn file_history(folder: &Path, path: &str) -> Result<Vec<Commit>> {
+    open(folder)?.file_history(path)
+}
+
+#[tauri::command(async)]
+fn version_marks(folder: &Path) -> Result<Vec<VersionMark>> {
+    open(folder)?.version_marks()
 }
 
 #[tauri::command(async)]
@@ -507,6 +534,11 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             propose_undo,
             approve_action,
             cancel_action,
+            read_search,
+            lost_work,
+            read_origins,
+            file_history,
+            version_marks,
             list_waiting,
             agent_status,
             turn_agents,
@@ -645,11 +677,12 @@ mod tests {
         assert!(proposal["preview"]["whatHappens"].is_array());
         assert!(proposal["preview"]["gitCommands"].is_array());
 
-        let outcome = send("approve_action", json!({ "id": proposal["id"] })).unwrap();
+        let outcome =
+            send("approve_action", json!({ "id": proposal["id"], "sure": false })).unwrap();
         let undo =
             send("propose_undo", json!({ "folder": folder, "undoId": outcome["undoId"] })).unwrap();
         send("cancel_action", json!({ "id": undo["id"] })).unwrap();
-        let error = send("approve_action", json!({ "id": undo["id"] })).unwrap_err();
+        let error = send("approve_action", json!({ "id": undo["id"], "sure": false })).unwrap_err();
         assert_eq!(error["kind"], "unknownProposal");
         assert!(error["message"].is_string());
         assert_eq!(repo.git(&["branch", "--list", "idea"]).trim(), "idea");

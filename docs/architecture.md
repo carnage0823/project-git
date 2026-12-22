@@ -31,6 +31,9 @@ To add an action: add it to `Action`, then write a function that returns its `Pl
 not change anything, and must describe everything that matters in the preview, because step 3
 compares previews.
 
+Actions that could lose something for good set `danger` in their preview. `approve` refuses those;
+only `approve_danger`, after a second confirmation, carries them out.
+
 ## Snapshots
 
 `crates/core/src/snapshot.rs` keeps copies of uncommitted work as Git commits that no branch
@@ -38,6 +41,18 @@ contains, named `refs/branchboard/snapshots/…`. They are made with a separate 
 person's files, index and branches are untouched. An ordinary upload never includes them, but
 `git push --mirror` run elsewhere would. Files that usually hold secrets, and new files over 50 MB,
 are left out, so the app refuses to discard or replace those.
+
+## Recovery points
+
+Before a commit leaves a branch, because history is rewritten, the branch goes back, or the online
+copy is replaced, its ID is kept under `refs/branchboard/recovery/`. "Recover lost work" lists those
+and whatever Git's own reflog still knows. The app never removes them. Replacing the online copy
+names the exact commit it expects there, so newer work by someone else is never overwritten.
+
+## Coverage
+
+`src/coverage.json` says which Git commands the app offers. The app shows it, and a test keeps
+`docs/git-coverage.md` the same. Update it with every new action.
 
 ## Running Git
 

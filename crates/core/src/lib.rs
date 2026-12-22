@@ -10,6 +10,7 @@ pub mod clash;
 mod demo;
 pub mod diff;
 mod error;
+pub mod explore;
 pub mod files;
 mod git;
 pub mod ignore;

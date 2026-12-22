@@ -175,10 +175,22 @@ impl Repository {
 
     /// Runs `git log`. Any names in `args` must already have been checked.
     pub(crate) fn log(&self, args: &[&str]) -> Result<Vec<Commit>> {
+        self.log_of(args, None)
+    }
+
+    pub(crate) fn log_of(&self, args: &[&str], path: Option<&str>) -> Result<Vec<Commit>> {
         let format = "--format=%H%x00%P%x00%an%x00%ct%x00%s%x00%D";
-        let mut command = vec!["log", "-z", "--no-show-signature", "--decorate=full", format];
+        let mut command = vec![
+            "--literal-pathspecs",
+            "log",
+            "-z",
+            "--no-show-signature",
+            "--decorate=full",
+            format,
+        ];
         command.extend(args);
         command.push("--");
+        command.extend(path);
         records(&self.ask(&command)?)
             .map(|[id, parents, author, time, message, labels]| {
                 Ok(Commit {

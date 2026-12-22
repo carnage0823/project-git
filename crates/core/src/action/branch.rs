@@ -46,7 +46,7 @@ pub(super) fn plan_create(
             ],
             cautions: vec![],
             can_undo: true,
-            git_commands: vec![],
+            ..Preview::default()
         },
         steps: vec![Step::git(&["branch", "--no-track", name, &commit])],
         changes_files: false,
@@ -83,7 +83,7 @@ pub(super) fn plan_undo_create(repository: &Repository, name: &str, commit: &str
             ],
             cautions: vec![],
             can_undo: false,
-            git_commands: vec![],
+            ..Preview::default()
         },
         steps: vec![Step::git(&["branch", "-D", name])],
         changes_files: false,
@@ -123,13 +123,7 @@ pub(super) fn plan_switch(repository: &Repository, name: &str) -> Result<Plan> {
         Head::Branch { name } => Some(Undo::SwitchBranch { previous: name }),
         Head::NoCommitsYet { .. } => None,
         Head::Detached { commit } => {
-            let args =
-                ["rev-list", "--count", &commit, "--not", "--branches", "--remotes", "--tags"];
-            if repository.ask(&args)? != "0" {
-                return Err(invalid(
-                    "There are commits here that aren't on any branch and would be hard to find again. Create a branch first to keep them.",
-                ));
-            }
+            leaves_nothing_behind(repository, &commit)?;
             None
         }
     };
@@ -149,7 +143,7 @@ pub(super) fn plan_switch(repository: &Repository, name: &str) -> Result<Plan> {
                     .to_owned(),
             ],
             can_undo: undo.is_some(),
-            git_commands: vec![],
+            ..Preview::default()
         },
         // Without the last option, Git may replace ignored files without asking.
         steps: vec![Step::git(&["switch", "--no-guess", "--no-overwrite-ignore", name])],
@@ -191,7 +185,7 @@ pub(super) fn plan_delete(repository: &Repository, name: &str) -> Result<Plan> {
             ],
             cautions,
             can_undo: true,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done: format!("Deleted the branch “{name}”."),
         undo: Some(Undo::DeleteBranch { name: name.into(), commit }),
@@ -201,12 +195,50 @@ pub(super) fn plan_delete(repository: &Repository, name: &str) -> Result<Plan> {
     .ready())
 }
 
+pub(super) fn plan_rename(repository: &Repository, name: &str, to: &str) -> Result<Plan> {
+    check_name(repository, name)?;
+    check_name(repository, to)?;
+    if repository.resolve_commit(&full_name(name))?.is_none() {
+        return Err(invalid(format!("There is no branch called “{name}” on this computer.")));
+    }
+    if repository.resolve_commit(&full_name(to))?.is_some() {
+        return Err(invalid(format!("There is already a branch called “{to}”.")));
+    }
+    Ok(Plan {
+        preview: Preview {
+            title: format!("Rename “{name}” to “{to}”"),
+            what_happens: vec![
+                "Its commits and your files stay as they are.".into(),
+                "An online copy keeps its old name, and stays linked.".into(),
+            ],
+            can_undo: true,
+            ..Preview::default()
+        },
+        done: format!("Renamed “{name}” to “{to}”."),
+        undo: Some(Undo::RenameBranch { from: name.into(), to: to.into() }),
+        steps: vec![Step::git(&["branch", "-m", name, to])],
+        changes_files: false,
+    }
+    .ready())
+}
+
+/// Refuses to leave commits that no branch would lead to.
+pub(super) fn leaves_nothing_behind(repository: &Repository, commit: &str) -> Result<()> {
+    let args = ["rev-list", "--count", commit, "--not", "--branches", "--remotes", "--tags"];
+    if repository.ask(&args)? != "0" {
+        return Err(invalid(
+            "There are commits here that aren't on any branch and would be hard to find again. Create a branch first to keep them.",
+        ));
+    }
+    Ok(())
+}
+
 /// The working folder that has a branch open, or an empty text.
 fn open_in(repository: &Repository, name: &str) -> Result<String> {
     repository.ask(&["for-each-ref", "--format=%(worktreepath)", &full_name(name)])
 }
 
-fn check_name(repository: &Repository, name: &str) -> Result<()> {
+pub(super) fn check_name(repository: &Repository, name: &str) -> Result<()> {
     if name.trim().is_empty() {
         return Err(invalid("Give the branch a name."));
     }
@@ -231,6 +263,6 @@ fn full_name(branch: &str) -> String {
     format!("refs/heads/{branch}")
 }
 
-fn short(commit: &str) -> &str {
+pub(super) fn short(commit: &str) -> &str {
     &commit[..commit.len().min(7)]
 }

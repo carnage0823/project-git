@@ -78,11 +78,11 @@ type State = {
   /** Asks for a preview. `whenDone` runs if the person approves and it succeeds. */
   propose: (action: Action, whenDone?: () => void) => Promise<void>;
   undo: (undoId: number) => Promise<void>;
-  approve: () => Promise<void>;
+  approve: (sure: boolean) => Promise<void>;
   cancel: () => Promise<void>;
 };
 
-export type Tab = "now" | "files" | "history" | "compare" | "hidden" | "safety";
+export type Tab = "now" | "files" | "history" | "compare" | "hidden" | "safety" | "more";
 
 const SNAPSHOTS_OFF = "snapshots-off";
 
@@ -312,14 +312,14 @@ export const useStore = create<State>()((set, get) => {
         afterApproval = undefined;
         return project ? { proposal: await api.proposeUndo(project.folder, undoId) } : {};
       }),
-    approve: () =>
+    approve: (sure) =>
       attempt(async () => {
         const { proposal } = get();
         if (!proposal) return {};
         // Used up either way: after a failure the person needs a fresh preview.
         set({ proposal: null });
         try {
-          const outcome = await api.approveAction(proposal.id);
+          const outcome = await api.approveAction(proposal.id, sure);
           afterApproval?.();
           return { outcome };
         } finally {

@@ -29,7 +29,7 @@ pub(super) fn plan_set_aside(repository: &Repository, name: &str) -> Result<Plan
             ],
             cautions: vec![],
             can_undo: true,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done: "Set your changes aside.".into(),
         undo: Some(Undo::SetAside { id: String::new() }),
@@ -55,7 +55,7 @@ pub(super) fn plan_bring_back(repository: &Repository, id: &str) -> Result<Plan>
                     .into(),
             ],
             can_undo: false,
-            git_commands: vec![],
+            ..Preview::default()
         },
         done: "Brought your changes back.".into(),
         undo: None,
@@ -66,6 +66,51 @@ pub(super) fn plan_bring_back(repository: &Repository, id: &str) -> Result<Plan>
             &format!("stash@{{{position}}}"),
         ]))],
         changes_files: true,
+    }
+    .ready())
+}
+
+pub(super) fn plan_remove(repository: &Repository, id: &str) -> Result<Plan> {
+    let asides = repository.asides()?;
+    let position = asides
+        .iter()
+        .position(|aside| aside.id == id)
+        .ok_or_else(|| invalid("Those changes have already been brought back or removed."))?;
+    let name = &asides[position].name;
+    Ok(Plan {
+        preview: Preview {
+            title: format!("Remove “{name}”, which you set aside"),
+            what_happens: vec!["Those changes are dropped. Your files don't change.".into()],
+            can_undo: true,
+            ..Preview::default()
+        },
+        done: format!("Removed “{name}”."),
+        undo: Some(Undo::RemoveAside { id: id.into(), name: name.clone() }),
+        steps: vec![
+            super::history::keep(id),
+            Step::git(&["stash", "drop", "--quiet", &format!("stash@{{{position}}}")]),
+        ],
+        changes_files: false,
+    }
+    .ready())
+}
+
+pub(super) fn plan_undo_remove(repository: &Repository, id: &str, name: &str) -> Result<Plan> {
+    let id = repository.commit(id)?;
+    if repository.asides()?.iter().any(|aside| aside.id == id) {
+        return Err(invalid("Those changes are already set aside."));
+    }
+    let message = format!("--message=On earlier work: {name}");
+    Ok(Plan {
+        preview: Preview {
+            title: format!("Keep “{name}” set aside again"),
+            what_happens: vec!["The changes return to the list. Your files don't change.".into()],
+            ..Preview::default()
+        },
+        done: format!("“{name}” is set aside again."),
+        undo: None,
+        steps: vec![Step::git(&["stash", "store", "--quiet", &message, &id])],
+        changes_files: false,
     }
     .ready())
 }

@@ -5,6 +5,7 @@ import { ReviewBranch } from "./ReviewBranch";
 import { AskButton } from "../ui/AskButton";
 import { Button } from "../ui/Button";
 import { CommitList } from "../ui/CommitList";
+import { NameForm } from "../ui/NameForm";
 import { Notice } from "../ui/Notice";
 import { Empty, Section } from "../ui/Section";
 import { useLoad } from "../useLoad";
@@ -12,7 +13,7 @@ import { uploadText } from "../words";
 
 /** A branch that is not open in this folder. */
 export function BranchView({ branch, project }: { branch: Branch; project: Overview }) {
-  const { busy, propose, openProject } = useStore();
+  const { busy, propose, openProject, view } = useStore();
   const { commit, openIn } = branch;
   const { folder } = project;
   const { value: commits, error } = useLoad(
@@ -59,6 +60,35 @@ ${commit}`,
             disabled={busy}
           >
             Delete
+          </Button>
+        )}
+        {branch.online && (
+          <Button
+            look="quiet"
+            onClick={() => propose({ type: "deleteOnlineBranch", branch: branch.fullName })}
+            disabled={busy}
+          >
+            Delete online
+          </Button>
+        )}
+        {!branch.online && (
+          <NameForm
+            open="Rename"
+            label="New name"
+            submit={(to) =>
+              propose({ type: "renameBranch", name: branch.name, to }, () =>
+                view(`refs/heads/${to}`),
+              )
+            }
+          />
+        )}
+        {!branch.online && !openIn && (
+          <Button
+            look="quiet"
+            onClick={() => propose({ type: "addFolder", branch: branch.name, create: false })}
+            disabled={busy}
+          >
+            Open in its own folder
           </Button>
         )}
         <AskButton

@@ -2,8 +2,10 @@ import { ChevronRight, GitBranch, Tag } from "lucide-react";
 import { useState } from "react";
 import * as api from "../api";
 import type { Commit } from "../api";
+import { useStore } from "../store";
 import { useLoad } from "../useLoad";
 import { ago, count, refName, shortId } from "../words";
+import { CommitActions } from "./CommitActions";
 import { ChangeList } from "./ChangeList";
 import { CommitGraph, graphWidth, layOut } from "./CommitGraph";
 import { AskButton } from "./AskButton";
@@ -73,6 +75,7 @@ function Label({ fullName }: { fullName: string }) {
 }
 
 function Details({ folder, id }: { folder: string; id: string }) {
+  const propose = useStore((state) => state.propose);
   const { value, error } = useLoad(`${folder}\n${id}`, () => api.readCommit(folder, id));
   if (error) {
     return (
@@ -91,10 +94,20 @@ function Details({ folder, id }: { folder: string; id: string }) {
         {count(value.changes.length, "file")} changed. Full commit ID:{" "}
         <span className="font-mono break-all select-all">{id}</span>
       </p>
+      <CommitActions id={id} />
       <AskButton about={{ kind: "commit", id }} question="What did this commit change, and why?">
         Explain
       </AskButton>
-      <ChangeList folder={folder} source={{ kind: "commit", id }} changes={value.changes} />
+      <ChangeList
+        folder={folder}
+        source={{ kind: "commit", id }}
+        changes={value.changes}
+        action={{
+          name: "Bring back this version of the file",
+          run: (path) => propose({ type: "restoreFile", id, path }),
+          hide: (change) => change.kind === "deleted",
+        }}
+      />
     </div>
   );
 }
