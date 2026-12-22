@@ -68,10 +68,7 @@ pub(super) fn plan_undo_create(repository: &Repository, name: &str, commit: &str
         }
         Some(_) => {}
     }
-    let open_in = repository.git.read(
-        &repository.folder,
-        &["for-each-ref", "--format=%(worktreepath)", &full_name(name)],
-    )?;
+    let open_in = open_in(repository, name)?;
     if !open_in.is_empty() {
         return Err(invalid(format!(
             "“{name}” is open in a working folder. Switch that folder to another branch first."
@@ -93,6 +90,90 @@ pub(super) fn plan_undo_create(repository: &Repository, name: &str, commit: &str
         done: format!("Removed the branch “{name}”."),
         undo: None,
     })
+}
+
+pub(super) fn plan_switch(repository: &Repository, name: &str) -> Result<Plan> {
+    check_name(repository, name)?;
+    let commit = repository
+        .resolve_commit(&full_name(name))?
+        .ok_or_else(|| {
+            invalid(format!(
+                "There is no branch called “{name}” on this computer."
+            ))
+        })?;
+    let head = repository.head()?;
+    if head
+        == (Head::Branch {
+            name: name.to_owned(),
+        })
+    {
+        return Err(invalid(format!("You are already on “{name}”.")));
+    }
+    if repository.unfinished()?.is_some() {
+        return Err(invalid(
+            "Something is half finished in this project, such as combining branches. Finish or cancel it first.",
+        ));
+    }
+    let open_in = open_in(repository, name)?;
+    if !open_in.is_empty() {
+        return Err(invalid(format!(
+            "“{name}” is already open in another working folder. Look at it there instead."
+        ))
+        .with_detail(&open_in));
+    }
+    if repository.changes()?.iter().any(|change| change.tracked) {
+        return Err(invalid(
+            "You have changes that aren't committed yet. Commit them or set them aside before switching, so nothing gets mixed up.",
+        ));
+    }
+    let undo = match head {
+        Head::Branch { name } => Some(Undo::SwitchBranch { previous: name }),
+        Head::NoCommitsYet { .. } => None,
+        Head::Detached { commit } => {
+            let args = [
+                "rev-list",
+                "--count",
+                &commit,
+                "--not",
+                "--branches",
+                "--remotes",
+                "--tags",
+            ];
+            if repository.ask(&args)? != "0" {
+                return Err(invalid(
+                    "There are commits here that aren't on any branch and would be hard to find again. Create a branch first to keep them.",
+                ));
+            }
+            None
+        }
+    };
+
+    Ok(Plan {
+        preview: Preview {
+            title: format!("Switch to “{name}”"),
+            what_happens: vec![
+                format!(
+                    "The files in this folder will change to match “{name}” ({}).",
+                    short(&commit)
+                ),
+                "New files that Git isn't tracking stay where they are.".to_owned(),
+            ],
+            cautions: vec![
+                "If an AI tool or another app is working in this folder, let it finish first."
+                    .to_owned(),
+            ],
+            can_undo: undo.is_some(),
+            // Without the last option, Git may replace ignored files without asking.
+            git_arguments: arguments(&["switch", "--no-guess", "--no-overwrite-ignore", name]),
+        },
+        done: format!("You are now on “{name}”."),
+        undo,
+    })
+}
+
+/// The working folder that has a branch open, or an empty text.
+fn open_in(repository: &Repository, name: &str) -> Result<String> {
+    repository.ask(&["for-each-ref", "--format=%(worktreepath)", &full_name(name)])
 }
 
 fn check_name(repository: &Repository, name: &str) -> Result<()> {

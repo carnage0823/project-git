@@ -7,8 +7,10 @@ account, and is free and open source. The name is provisional.
 
 ## What works today
 
-- Opening a Git project and seeing which branch is open
-- Creating a branch: preview, approve, undo
+- Seeing the open branch: changed files, recent commits, and what isn't uploaded yet
+- Browsing other branches and working folders
+- Live updates while you or an AI tool works
+- Creating and switching branches: preview, approve, undo
 - Light and dark themes
 
 Everything else in the [roadmap](docs/roadmap.md) is still to be built.

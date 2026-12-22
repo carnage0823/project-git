@@ -10,6 +10,8 @@ use serde::Serialize;
 use crate::{Error, ErrorKind, Result};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
+/// Stopping Git halfway through a change is worse than waiting.
+const CHANGE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const MAX_OUTPUT: u64 = 32 * 1024 * 1024;
 
 /// Variables that would point Git at a different repository than the one requested.
@@ -149,6 +151,15 @@ impl Git {
                     .with_detail(&output.stderr),
             )
         }
+    }
+
+    /// Like [`Git::read`], for commands that change something.
+    pub(crate) fn change(&self, folder: &Path, args: &[&str]) -> Result<String> {
+        Self {
+            timeout: CHANGE_TIMEOUT,
+            ..self.clone()
+        }
+        .read(folder, args)
     }
 
     fn collect(&self, mut child: Child) -> Result<Output> {

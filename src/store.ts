@@ -1,20 +1,28 @@
 import { create } from "zustand";
 import * as api from "./api";
-import type { Action, AppError, GitVersion, Outcome, Proposal, RepositoryInfo } from "./api";
+import type { Action, AppError, GitVersion, Outcome, Overview, Proposal } from "./api";
 
 type State = {
   git: GitVersion | null;
-  repository: RepositoryInfo | null;
+  project: Overview | null;
+  /** The full name of the branch being looked at, or null for the open one. */
+  viewing: string | null;
   /** Waiting for the person to approve or cancel. */
   proposal: Proposal | null;
   outcome: Outcome | null;
   error: AppError | null;
+  /** Why the screen may be out of date, if live updates stopped. */
+  stale: string | null;
   busy: boolean;
 
   checkGit: () => Promise<void>;
-  chooseRepository: () => Promise<void>;
+  chooseProject: () => Promise<void>;
+  openProject: (folder: string) => Promise<void>;
   refresh: () => Promise<void>;
-  closeRepository: () => void;
+  /** Refreshes quietly, without touching messages or buttons. */
+  sync: () => Promise<void>;
+  closeProject: () => void;
+  view: (branch: string | null) => void;
   propose: (action: Action) => Promise<void>;
   undo: (undoId: number) => Promise<void>;
   approve: () => Promise<void>;
@@ -22,6 +30,9 @@ type State = {
 };
 
 export const useStore = create<State>()((set, get) => {
+  let syncing = false;
+  let syncAgain = false;
+
   /** Runs one step at a time, and turns any failure into something the person can read. */
   async function attempt(step: () => Promise<Partial<State>>) {
     if (get().busy) return;
@@ -35,30 +46,67 @@ export const useStore = create<State>()((set, get) => {
     }
   }
 
+  async function load(folder: string): Promise<Partial<State>> {
+    const project = await api.readProject(folder);
+    let stale: string | null = null;
+    try {
+      await api.watchProject(project.folder);
+    } catch (error) {
+      stale = api.toAppError(error).message;
+    }
+    return { project, stale, viewing: null };
+  }
+
   return {
     git: null,
-    repository: null,
+    project: null,
+    viewing: null,
     proposal: null,
     outcome: null,
     error: null,
+    stale: null,
     busy: false,
 
     checkGit: () => attempt(async () => ({ git: await api.checkGit() })),
-    chooseRepository: () =>
+    chooseProject: () =>
       attempt(async () => {
         const folder = await api.chooseFolder();
-        return folder ? { repository: await api.openRepository(folder) } : {};
+        return folder ? load(folder) : {};
       }),
+    openProject: (folder) => attempt(() => load(folder)),
     refresh: () =>
       attempt(async () => {
-        const { repository } = get();
-        return repository ? { repository: await api.openRepository(repository.folder) } : {};
+        const { project, viewing } = get();
+        return project ? { ...(await load(project.folder)), viewing } : {};
       }),
-    closeRepository: () => set({ repository: null, error: null, outcome: null }),
+    sync: async () => {
+      const folder = get().project?.folder;
+      if (!folder) return;
+      if (syncing) {
+        syncAgain = true;
+        return;
+      }
+      syncing = true;
+      try {
+        const project = await api.readProject(folder);
+        // The person may have moved to another project in the meantime.
+        if (get().project?.folder === folder) set({ project, stale: null });
+      } catch (error) {
+        if (get().project?.folder === folder) set({ stale: api.toAppError(error).message });
+      } finally {
+        syncing = false;
+        if (syncAgain) {
+          syncAgain = false;
+          void get().sync();
+        }
+      }
+    },
+    closeProject: () => set({ project: null, viewing: null, error: null, outcome: null }),
+    view: (viewing) => set({ viewing }),
     propose: (action) =>
       attempt(async () => {
-        const { repository } = get();
-        return repository ? { proposal: await api.proposeAction(repository.folder, action) } : {};
+        const { project } = get();
+        return project ? { proposal: await api.proposeAction(project.folder, action) } : {};
       }),
     undo: (undoId) => attempt(async () => ({ proposal: await api.proposeUndo(undoId) })),
     approve: () =>
@@ -67,7 +115,11 @@ export const useStore = create<State>()((set, get) => {
         if (!proposal) return {};
         // Used up either way: after a failure the person needs a fresh preview.
         set({ proposal: null });
-        return { outcome: await api.approveAction(proposal.id) };
+        try {
+          return { outcome: await api.approveAction(proposal.id) };
+        } finally {
+          await get().sync();
+        }
       }),
     cancel: () =>
       attempt(async () => {

@@ -25,14 +25,6 @@ pub enum Head {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RepositoryInfo {
-    pub name: String,
-    pub folder: PathBuf,
-    pub head: Head,
-}
-
 /// One working folder of a Git repository.
 #[derive(Debug, Clone)]
 pub struct Repository {
@@ -62,15 +54,21 @@ impl Repository {
         })
     }
 
-    pub fn info(&self) -> Result<RepositoryInfo> {
-        Ok(RepositoryInfo {
-            name: self.folder.file_name().map_or_else(
-                || self.folder.display().to_string(),
-                |n| n.to_string_lossy().into(),
-            ),
-            folder: self.folder.clone(),
-            head: self.head()?,
-        })
+    /// Folders to watch in order to notice every change to this project.
+    pub fn folders_to_watch(&self) -> Result<Vec<PathBuf>> {
+        let mut folders: Vec<_> = self
+            .working_folders()?
+            .into_iter()
+            .filter(|item| item.exists)
+            .map(|item| item.folder)
+            .collect();
+        if !folders
+            .iter()
+            .any(|folder| self.shared_data.starts_with(folder))
+        {
+            folders.push(self.shared_data.clone());
+        }
+        Ok(folders)
     }
 
     pub fn head(&self) -> Result<Head> {

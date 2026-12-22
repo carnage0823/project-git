@@ -151,3 +151,74 @@ fn requests_with_unknown_parts_are_rejected() {
     assert!(read(r#"{"type":"createBranch","name":"idea","approved":true}"#).is_err());
     assert!(read(r#"{"type":"undoCreateBranch","name":"main","commit":"abc"}"#).is_err());
 }
+
+fn switch(desk: &ActionDesk, repo: &TestRepo, name: &str) -> Result<Proposal, Error> {
+    let repository = Repository::open(Git::locate().unwrap(), repo.folder()).unwrap();
+    desk.propose(
+        repository,
+        Requester::Person,
+        Action::SwitchBranch { name: name.into() },
+    )
+}
+
+#[test]
+fn switches_branch_and_back() {
+    let (desk, repo) = (ActionDesk::default(), TestRepo::conflicting_branches());
+    repo.write("untracked.txt", "mine");
+    let outcome = desk
+        .approve(switch(&desk, &repo, "theirs").unwrap().id)
+        .unwrap();
+    assert_eq!(repo.git(&["branch", "--show-current"]), "theirs");
+    assert!(repo.folder().join("untracked.txt").exists());
+
+    let undo = desk.propose_undo(outcome.undo_id.unwrap()).unwrap();
+    desk.approve(undo.id).unwrap();
+    assert_eq!(repo.git(&["branch", "--show-current"]), "main");
+}
+
+#[test]
+fn never_switches_when_work_could_be_lost_or_mixed_up() {
+    let desk = ActionDesk::default();
+    let refused = |repo: &TestRepo, name: &str| {
+        assert_eq!(
+            switch(&desk, repo, name).unwrap_err().kind,
+            ErrorKind::InvalidInput
+        );
+    };
+
+    let edited = TestRepo::conflicting_branches();
+    let proposal = switch(&desk, &edited, "theirs").unwrap();
+    edited.write("shared.txt", "an agent edits this after the preview\n");
+    assert_eq!(
+        desk.approve(proposal.id).unwrap_err().kind,
+        ErrorKind::ChangedSincePreview
+    );
+    refused(&edited, "theirs");
+
+    refused(&TestRepo::rebase_conflict(), "theirs");
+    refused(&TestRepo::with_worktree().0, "feature");
+    refused(&TestRepo::with_commit(), "main");
+    refused(&TestRepo::with_commit(), "missing");
+
+    let detached = TestRepo::detached();
+    detached.commit_file("stray.txt", "x", "On no branch");
+    refused(&detached, "main");
+}
+
+#[test]
+fn switching_never_replaces_an_ignored_file() {
+    let (desk, repo) = (ActionDesk::default(), TestRepo::with_commit());
+    repo.git(&["checkout", "--quiet", "-b", "other"]);
+    repo.commit_file("settings.local", "from the branch\n", "Add settings");
+    repo.git(&["checkout", "--quiet", "main"]);
+    repo.commit_file(".gitignore", "settings.local\n", "Ignore settings");
+    repo.write("settings.local", "my private settings\n");
+
+    let proposal = switch(&desk, &repo, "other").unwrap();
+    assert_eq!(
+        desk.approve(proposal.id).unwrap_err().kind,
+        ErrorKind::GitFailed
+    );
+    let kept = std::fs::read_to_string(repo.folder().join("settings.local")).unwrap();
+    assert_eq!(kept, "my private settings\n");
+}

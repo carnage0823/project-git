@@ -6,8 +6,11 @@
 pub mod action;
 mod error;
 mod git;
+pub mod overview;
 mod repository;
+mod watch;
 
 pub use error::{Error, ErrorKind, Result};
 pub use git::{Git, GitVersion};
-pub use repository::{Head, Repository, RepositoryInfo};
+pub use repository::{Head, Repository};
+pub use watch::ProjectWatcher;

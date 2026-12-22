@@ -2,7 +2,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
-import type { Proposal } from "./api";
+import type { Branch, Overview, Proposal } from "./api";
 import { App } from "./App";
 import { useStore } from "./store";
 
@@ -19,6 +19,31 @@ const proposal: Proposal = {
   },
 };
 
+const branch = (name: string, more: Partial<Branch> = {}): Branch => ({
+  name,
+  fullName: `refs/heads/${name}`,
+  online: false,
+  commit: "abc",
+  time: 0,
+  message: "",
+  upload: { kind: "notLinked" },
+  openIn: null,
+  ...more,
+});
+
+const project: Overview = {
+  name: "shop",
+  folder: "/work/shop",
+  head: { kind: "branch", name: "main" },
+  upload: { kind: "linked", upstream: "origin/main", ahead: 2, behind: 0 },
+  unfinished: null,
+  shallow: false,
+  changes: [{ path: "cart.js", previousPath: null, kind: "edited", tracked: true }],
+  commits: [{ id: "abcdef123", parents: [], author: "Asha", time: 0, message: "Add cart" }],
+  branches: [branch("idea"), branch("main", { openIn: "/work/shop" })],
+  workingFolders: [],
+};
+
 let calls: string[];
 let answers: Record<string, () => unknown>;
 
@@ -28,11 +53,10 @@ beforeEach(() => {
   answers = {
     check_git: () => ({ major: 2, minor: 50 }),
     "plugin:dialog|open": () => "/work/shop",
-    open_repository: () => ({
-      name: "shop",
-      folder: "/work/shop",
-      head: { kind: "branch", name: "main" },
-    }),
+    read_project: () => project,
+    read_commits: () => [],
+    watch_project: () => null,
+    "plugin:event|listen": () => 1,
     propose_action: () => proposal,
     propose_undo: () => ({ ...proposal, id: 8 }),
     approve_action: () => ({ message: "Created the branch “idea”.", undoId: 3 }),
@@ -56,13 +80,14 @@ async function openProject() {
   const button = screen.getByRole("button", { name: "Open a project" });
   await expect.poll(() => button).toBeEnabled();
   await user.click(button);
-  await screen.findByRole("heading", { name: "shop" });
+  await screen.findByRole("heading", { name: "main" });
   return user;
 }
 
 async function previewBranch() {
   const user = await openProject();
-  await user.type(screen.getByLabelText("Create a branch"), "idea{Enter}");
+  await user.click(screen.getByRole("button", { name: "New" }));
+  await user.type(screen.getByLabelText("Name of the new branch"), "idea{Enter}");
   await screen.findByRole("dialog", { name: proposal.preview.title });
   return user;
 }
@@ -79,7 +104,7 @@ test("explains what to do when Git is missing", async () => {
 });
 
 test("stays on the welcome screen when a folder can't be opened", async () => {
-  answers.open_repository = fail("notARepository", "This folder isn't a Git project yet.");
+  answers.read_project = fail("notARepository", "This folder isn't a Git project yet.");
   render(<App />);
   const button = screen.getByRole("button", { name: "Open a project" });
   await expect.poll(() => button).toBeEnabled();
@@ -117,6 +142,32 @@ test("asks for a fresh preview when the project changed in the meantime", async 
   await user.click(screen.getByRole("button", { name: "Approve" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("The project changed.");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("shows what is happening on the open branch", async () => {
+  await openProject();
+  expect(screen.getByText("1 file changed. 2 commits not uploaded.")).toBeVisible();
+  expect(screen.getByText("cart.js")).toBeVisible();
+  expect(screen.getByText("Add cart")).toBeVisible();
+});
+
+test("offers to switch to another branch", async () => {
+  const user = await openProject();
+  await user.click(screen.getByRole("button", { name: /^idea/ }));
+  await user.click(screen.getByRole("button", { name: "Switch to this branch" }));
+  await screen.findByRole("dialog");
+  expect(calls).not.toContain("approve_action");
+});
+
+test("updates quietly, and says so when it no longer can", async () => {
+  await openProject();
+  answers.read_project = () => ({ ...project, changes: [] });
+  await useStore.getState().sync();
+  expect(await screen.findByText(/No changes since the last commit/)).toBeVisible();
+
+  answers.read_project = fail("folderUnavailable", "That folder could not be opened.");
+  await useStore.getState().sync();
+  expect(await screen.findByText("That folder could not be opened.")).toBeVisible();
 });
 
 test("remembers the chosen theme", async () => {

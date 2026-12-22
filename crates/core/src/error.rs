@@ -18,6 +18,7 @@ pub enum ErrorKind {
     TimedOut,
     OutputTooLarge,
     GitFailed,
+    WatchFailed,
 }
 
 /// A failure that can be shown to a person who does not know Git.

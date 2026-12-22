@@ -21,7 +21,7 @@ fn opens_the_project_from_a_folder_inside_it() {
     repo.write("deep/inside/file.txt", "x");
     let info = open(&repo.folder().join("deep/inside"))
         .unwrap()
-        .info()
+        .overview()
         .unwrap();
     assert_eq!(info.name, "project");
     assert_eq!(
@@ -90,6 +90,6 @@ fn never_runs_a_program_named_in_the_projects_settings() {
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
     repo.git(&["config", "core.fsmonitor", program.to_str().unwrap()]);
 
-    open(repo.folder()).unwrap().info().unwrap();
+    open(repo.folder()).unwrap().overview().unwrap();
     assert!(!marker.exists());
 }

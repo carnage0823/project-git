@@ -1,0 +1,61 @@
+import type { Overview } from "../api";
+import { ChangeList } from "../ui/ChangeList";
+import { CommitList } from "../ui/CommitList";
+import { Notice } from "../ui/Notice";
+import { Empty, Section } from "../ui/Section";
+import { count, headName, unfinishedText, uploadText } from "../words";
+
+export function CurrentBranch({ project }: { project: Overview }) {
+  const { head, changes, commits, upload, unfinished } = project;
+  const clashes = changes.filter((change) => change.kind === "conflicted").length;
+
+  return (
+    <>
+      <p className="text-sm break-all text-muted">{project.folder}</p>
+      <h1 className="text-2xl font-semibold tracking-tight break-words">{headName(head)}</h1>
+      <p className="mt-1 text-sm text-muted">
+        {changes.length ? `${count(changes.length, "file")} changed` : "No changes since the last commit"}
+        {head.kind === "branch" && `. ${uploadText(upload)}.`}
+      </p>
+
+      <div className="mt-4 space-y-2 empty:hidden">
+        {unfinished && (
+          <Notice tone="caution">
+            {unfinishedText[unfinished]}
+            {clashes > 0 && ` ${count(clashes, "file")} changed on both sides and need a decision.`}
+          </Notice>
+        )}
+        {head.kind === "detached" && (
+          <Notice tone="caution">
+            An older commit is open, not a branch. Create a branch here before doing new work, so it
+            is easy to find again.
+          </Notice>
+        )}
+        {project.shallow && (
+          <Notice tone="caution">
+            Only the latest part of this project's history is on this computer.
+          </Notice>
+        )}
+      </div>
+
+      <Section title="Changes that aren't committed yet">
+        {changes.length ? (
+          <ChangeList changes={changes} />
+        ) : (
+          <Empty>Nothing right now. Edits appear here as soon as you or an AI tool makes them.</Empty>
+        )}
+      </Section>
+
+      <Section title="Recent commits">
+        {commits.length ? (
+          <CommitList
+            commits={commits}
+            notUploaded={upload.kind === "linked" && !upload.behind ? upload.ahead : 0}
+          />
+        ) : (
+          <Empty>Nothing has been committed yet.</Empty>
+        )}
+      </Section>
+    </>
+  );
+}

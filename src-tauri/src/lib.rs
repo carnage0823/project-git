@@ -1,10 +1,16 @@
 //! The desktop shell: passes requests from the window to the core, and holds no Git logic.
 
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
 use branchboard_core::action::{Action, ActionDesk, Outcome, Proposal, Requester};
-use branchboard_core::{Git, GitVersion, Repository, RepositoryInfo, Result};
-use tauri::{Builder, Runtime, State};
+use branchboard_core::overview::{Commit, Overview};
+use branchboard_core::{Git, GitVersion, ProjectWatcher, Repository, Result};
+use tauri::{AppHandle, Builder, Emitter, Runtime, State};
+
+/// The project on screen. Replacing the watcher stops the previous one.
+#[derive(Default)]
+struct Watching(Mutex<Option<ProjectWatcher>>);
 
 // `async` here means "off the main thread", so the window never freezes while Git runs.
 
@@ -13,15 +19,39 @@ fn check_git() -> Result<GitVersion> {
     Ok(Git::locate()?.version())
 }
 
+fn open(folder: &Path) -> Result<Repository> {
+    Repository::open(Git::locate()?, folder)
+}
+
 #[tauri::command(async)]
-fn open_repository(folder: &Path) -> Result<RepositoryInfo> {
-    Repository::open(Git::locate()?, folder)?.info()
+fn read_project(folder: &Path) -> Result<Overview> {
+    open(folder)?.overview()
+}
+
+#[tauri::command(async)]
+fn read_commits(folder: &Path, name: &str) -> Result<Vec<Commit>> {
+    open(folder)?.recent_commits(name)
+}
+
+/// Sends `project-changed` to the window whenever something changes on disk.
+#[tauri::command(async)]
+fn watch_project<R: Runtime>(
+    app: AppHandle<R>,
+    watching: State<'_, Watching>,
+    folder: &Path,
+) -> Result<()> {
+    let folders = open(folder)?.folders_to_watch()?;
+    let watcher = ProjectWatcher::start(&folders, move || {
+        // This only fails while the app is closing.
+        let _ = app.emit("project-changed", ());
+    })?;
+    *watching.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(watcher);
+    Ok(())
 }
 
 #[tauri::command(async)]
 fn propose_action(desk: State<'_, ActionDesk>, folder: &Path, action: Action) -> Result<Proposal> {
-    let repository = Repository::open(Git::locate()?, folder)?;
-    desk.propose(repository, Requester::Person, action)
+    desk.propose(open(folder)?, Requester::Person, action)
 }
 
 #[tauri::command(async)]
@@ -43,9 +73,12 @@ fn cancel_action(desk: State<'_, ActionDesk>, id: u64) {
 fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     builder
         .manage(ActionDesk::default())
+        .manage(Watching::default())
         .invoke_handler(tauri::generate_handler![
             check_git,
-            open_repository,
+            read_project,
+            read_commits,
+            watch_project,
             propose_action,
             propose_undo,
             approve_action,
@@ -98,7 +131,7 @@ mod tests {
         let folder = repo.folder();
 
         assert!(send("check_git", json!({})).unwrap()["major"].is_u64());
-        let info = send("open_repository", json!({ "folder": folder })).unwrap();
+        let info = send("read_project", json!({ "folder": folder })).unwrap();
         assert_eq!(info["head"], json!({ "kind": "branch", "name": "main" }));
 
         let action = json!({ "type": "createBranch", "name": "idea" });

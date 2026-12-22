@@ -1,5 +1,6 @@
 import { Moon, RefreshCw, Sun } from "lucide-react";
 import { useEffect } from "react";
+import { onProjectChanged } from "./api";
 import { APP_NAME } from "./brand";
 import { Project } from "./screens/Project";
 import { Welcome } from "./screens/Welcome";
@@ -10,7 +11,8 @@ import { Button } from "./ui/Button";
 import { Notice } from "./ui/Notice";
 
 export function App() {
-  const { repository, outcome, error, busy, checkGit, refresh, closeRepository, undo } = useStore();
+  const { project, outcome, error, stale, busy, checkGit, refresh, sync, closeProject, undo } =
+    useStore();
   const { theme, toggle } = useTheme();
   const undoId = outcome?.undoId ?? null;
 
@@ -18,13 +20,18 @@ export function App() {
     void checkGit();
   }, [checkGit]);
 
+  useEffect(() => {
+    const listening = onProjectChanged(() => void sync());
+    return () => void listening.then((stop) => stop());
+  }, [sync]);
+
   return (
     <div className="flex h-screen flex-col">
       <header className="flex items-center gap-1 border-b border-line bg-surface px-4 py-2">
-        <span className="mr-auto font-semibold">{APP_NAME}</span>
-        {repository && (
+        <span className="mr-auto min-w-0 truncate font-semibold">{project?.name ?? APP_NAME}</span>
+        {project && (
           <>
-            <Button look="quiet" onClick={closeRepository} disabled={busy}>
+            <Button look="quiet" onClick={closeProject} disabled={busy}>
               Close project
             </Button>
             <Button look="quiet" onClick={refresh} disabled={busy} aria-label="Refresh">
@@ -45,8 +52,8 @@ export function App() {
         </Button>
       </header>
 
-      <main className="flex-1 overflow-y-auto p-8">
-        <div className="mx-auto mb-6 max-w-2xl">
+      <main className="flex min-h-0 flex-1 flex-col">
+        <div className="mx-auto w-full max-w-3xl space-y-2 px-4 pt-4 empty:hidden">
           {error && (
             <Notice tone="danger" detail={error.detail}>
               {error.message}
@@ -66,8 +73,9 @@ export function App() {
               {outcome.message}
             </Notice>
           )}
+          {project && stale && <Notice tone="caution">{stale}</Notice>}
         </div>
-        {repository ? <Project key={repository.folder} repository={repository} /> : <Welcome />}
+        {project ? <Project key={project.folder} project={project} /> : <Welcome />}
       </main>
 
       <ActionReview />

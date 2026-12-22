@@ -32,6 +32,9 @@ pub enum Action {
         /// The branch or commit to start from. The current one if absent.
         start_at: Option<String>,
     },
+    SwitchBranch {
+        name: String,
+    },
 }
 
 /// Who asked for an action. Shown to the person who approves it.
@@ -83,6 +86,7 @@ enum Operation {
 #[derive(Debug, Clone)]
 enum Undo {
     CreateBranch { name: String, commit: String },
+    SwitchBranch { previous: String },
 }
 
 /// A preview, together with what carrying it out involves.
@@ -189,7 +193,7 @@ impl ActionDesk {
         pending
             .repository
             .git
-            .read(&pending.repository.folder, &arguments)?;
+            .change(&pending.repository.folder, &arguments)?;
 
         let undo_id = plan.undo.map(|undo| {
             let mut state = lock(&self.state);
@@ -235,6 +239,10 @@ fn plan(repository: &Repository, operation: &Operation) -> Result<Plan> {
     match operation {
         Operation::Requested(Action::CreateBranch { name, start_at }) => {
             branch::plan_create(repository, name, start_at.as_deref())
+        }
+        Operation::Requested(Action::SwitchBranch { name })
+        | Operation::Undo(Undo::SwitchBranch { previous: name }) => {
+            branch::plan_switch(repository, name)
         }
         Operation::Undo(Undo::CreateBranch { name, commit }) => {
             branch::plan_undo_create(repository, name, commit)
