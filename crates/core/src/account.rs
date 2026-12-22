@@ -55,6 +55,8 @@ impl Accounts for NoAccounts {
 pub struct Identity {
     pub name: Option<String>,
     pub email: Option<String>,
+    /// Nobody set these: Git made up what is missing from the names of the user and the computer.
+    pub guessed: bool,
     /// The chosen account's ID, even if it is no longer signed in.
     pub account: Option<String>,
     /// The project's online address, without any password in it.
@@ -68,9 +70,21 @@ const HELPER: &str = "credential.https://github.com.helper=!f() { test \"$1\" = 
 
 impl Repository {
     pub fn identity(&self) -> Result<Identity> {
+        let (mut name, mut email) = (self.setting("user.name")?, self.setting("user.email")?);
+        let guessed = name.is_none() || email.is_none();
+        if guessed {
+            // Fails if Git can't or may not guess. Then there is nobody.
+            let output = self.git.run(&self.folder, &["var", "GIT_AUTHOR_IDENT"])?;
+            let made_up = output.stdout.split_once(" <").filter(|_| output.status.success());
+            (name, email) = made_up
+                .and_then(|(name, rest)| Some((name, rest.split_once('>')?.0)))
+                .map(|(name, email)| (name.to_owned(), email.to_owned()))
+                .unzip();
+        }
         Ok(Identity {
-            name: self.setting("user.name")?,
-            email: self.setting("user.email")?,
+            name,
+            email,
+            guessed,
             account: self.setting(SETTING)?,
             address: self.address()?.map(|address| crate::error::redact_credentials(&address)),
         })

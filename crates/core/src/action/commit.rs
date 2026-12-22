@@ -20,7 +20,7 @@ pub(super) fn plan_commit(
     if changes.iter().any(|change| change.kind == ChangeKind::Conflicted) {
         return Err(invalid("Decide what to keep in the files that clash first."));
     }
-    needs_identity(repository)?;
+    let guessed = needs_identity(repository)?;
 
     let head = repository.head()?;
     let names: Vec<String> = changes.iter().map(|change| change.path.clone()).collect();
@@ -31,6 +31,11 @@ pub(super) fn plan_commit(
             "You are not on a branch, so this commit would be hard to find later. Create a branch first."
                 .into(),
         );
+    }
+    if let Some(author) = guessed {
+        cautions.push(format!(
+            "No name and email are set here, so Git makes some up: {author}. GitHub may not show this commit as yours. You can set your own under Change, above your changes."
+        ));
     }
     let new: Vec<String> =
         changes.iter().filter(|change| !change.tracked).map(|change| change.path.clone()).collect();
@@ -149,10 +154,11 @@ pub(super) fn still_there(repository: &Repository, commit: &str) -> Result<()> {
 }
 
 /// Commits need an author. Git's own message about this is hard to understand.
-pub(super) fn needs_identity(repository: &Repository) -> Result<()> {
+/// Whoever Git would record is fine, as in a terminal. Returns them if Git made them up.
+pub(super) fn needs_identity(repository: &Repository) -> Result<Option<String>> {
     let identity = repository.identity()?;
-    if identity.name.is_some() && identity.email.is_some() {
-        return Ok(());
+    if let (Some(name), Some(email)) = (&identity.name, &identity.email) {
+        return Ok(identity.guessed.then(|| format!("{name}, {email}")));
     }
     Err(invalid("Choose an account, or set the name and email for commits in this project first."))
 }

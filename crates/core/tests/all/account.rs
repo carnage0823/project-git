@@ -131,3 +131,29 @@ fn gives_git_the_chosen_account_and_only_for_github() {
     assert!(!server.join().unwrap().contains("Authorization"));
     assert!(!format!("{error:?}").contains("secret-token"));
 }
+
+#[test]
+fn commits_with_gits_own_default_like_a_terminal_does() {
+    let repo = TestRepo::with_commit();
+    for name in ["user.name", "user.email"] {
+        repo.git(&["config", "--unset-all", name]);
+    }
+    repo.write("new.txt", "x");
+    let desk = ActionDesk::default();
+    let commit = || Action::Commit { message: "New".into(), paths: vec!["new.txt".into()] };
+    let ask = || desk.propose(open(&repo), Requester::Person, commit());
+
+    let identity = open(&repo).identity().unwrap();
+    assert!(identity.guessed);
+    // Some computers have no name that Git could use.
+    if let Some(email) = identity.email {
+        let proposal = ask().unwrap();
+        assert!(proposal.preview.cautions.iter().any(|text| text.contains(&email)));
+        desk.approve(proposal.id).unwrap();
+        assert_eq!(repo.git(&["log", "-1", "--format=%ae"]).trim(), email);
+        repo.write("new.txt", "y");
+    }
+    repo.git(&["config", "user.useConfigOnly", "true"]);
+    assert_eq!(open(&repo).identity().unwrap().email, None);
+    assert!(ask().unwrap_err().message.contains("name and email"));
+}

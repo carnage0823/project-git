@@ -32,7 +32,11 @@ export function ProjectAccount({ project }: { project: Overview }) {
             <span className="text-caution">The account chosen here is signed out. </span>
           ) : null}
           {identity.name && identity.email
-            ? `Commits are from ${identity.name}, ${identity.email}.`
+            ? `Commits are from ${identity.name}, ${identity.email}.${
+                identity.guessed
+                  ? " Git made that up from this computer's name. Set your own if GitHub should show commits as yours."
+                  : ""
+              }`
             : "Nobody is set as the author of commits yet."}
         </p>
         <Button onClick={() => setOpen(!open)} aria-expanded={open}>
@@ -51,7 +55,8 @@ export function ProjectAccount({ project }: { project: Overview }) {
           </Button>
           <NameForm
             name={identity.name ?? ""}
-            email={identity.email ?? ""}
+            // A made-up address isn't worth keeping for good.
+            email={(!identity.guessed && identity.email) || ""}
             busy={busy}
             save={(name, email) => propose({ type: "setIdentity", name, email })}
           />

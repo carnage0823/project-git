@@ -93,6 +93,7 @@ beforeEach(() => {
     read_identity: () => ({
       name: null,
       email: null,
+      guessed: true,
       account: null,
       address: "https://github.com/team/shop",
     }),

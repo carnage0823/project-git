@@ -202,6 +202,8 @@ export type AccountDetails = Pick<Account, "label" | "name" | "email" | "sshKey"
 export type Identity = {
   name: string | null;
   email: string | null;
+  /** Nobody set these: Git made them up from the names of the user and the computer. */
+  guessed: boolean;
   account: string | null;
   address: string | null;
 };
