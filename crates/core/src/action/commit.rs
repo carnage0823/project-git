@@ -84,6 +84,30 @@ pub(super) fn plan_undo_commit(
         Some(before) => Step::git(&["reset", "--soft", before]),
         None => Step::git(&["update-ref", "-d", "HEAD", after]),
     };
+    // Both have the same parents if the commit was only changed, not added.
+    let parents = |id: &str| super::history::describe(repository, id).map(|commit| commit.parents);
+    let changed = match before {
+        Some(before) => parents(before)? == parents(after)?,
+        None => false,
+    };
+    if changed {
+        return Ok(Plan {
+            preview: Preview {
+                title: "Undo the change to the last commit".into(),
+                what_happens: vec![
+                    "The commit goes back to its earlier message and contents.".into(),
+                    "Your files will not change. Anything you had added to it is uncommitted again."
+                        .into(),
+                ],
+                ..Preview::default()
+            },
+            done: "The last commit is back to how it was.".into(),
+            undo: None,
+            steps: vec![step],
+            changes_files: false,
+        }
+        .ready());
+    }
     Ok(Plan {
         preview: Preview {
             title: "Undo the last commit".into(),

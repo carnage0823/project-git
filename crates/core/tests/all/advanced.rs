@@ -151,6 +151,8 @@ fn adds_forgotten_files_to_the_last_commit() {
     let done = me.act(Action::AddToLastCommit { paths: vec![text("forgotten.txt")] }).unwrap();
     assert_eq!(me.messages()[0], "Three");
     assert_eq!(me.repo.git(&["status", "--porcelain"]).trim(), "M 1.txt");
+    let undo = me.desk.propose_undo(me.project(), done.undo_id.unwrap()).unwrap();
+    assert!(undo.preview.title.contains("change to the last commit"));
     me.undo(&done).unwrap();
     assert_eq!(me.read("forgotten.txt"), "x");
     assert!(me.repo.git(&["status", "--porcelain"]).contains("forgotten.txt"));
