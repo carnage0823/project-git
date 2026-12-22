@@ -1,11 +1,14 @@
 # AI agents outside the app
 
+Optional, and most people don't need it. The app shows what an agent did, and can undo much of it,
+without any connection. This only lets an agent ask for your approval in the app's window.
+
 Tools such as Claude Code and Codex can see the project that is open in the app, and ask you before
 they change something in Git. This is off until you turn it on.
 
 ## Set it up
 
-1. Choose the robot button at the top, then **Let agents on this computer connect**.
+1. Open **More**, then **Advanced: let AI agents ask through this app**, and choose **Let agents on this computer connect**.
 2. Press **Copy setup** beside your agent, and paste it where the window says.
 3. Restart the agent if it was running.
 

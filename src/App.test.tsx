@@ -544,7 +544,9 @@ test("connecting agents is off until the person turns it on", async () => {
   answers.turn_agents = () => ({ on: true, problem: null });
   answers.copy_agent_setup = () => null;
   const user = await openProject();
-  await user.click(screen.getByRole("button", { name: "AI agents" }));
+  await user.click(screen.getByRole("button", { name: "More" }));
+  await user.click(screen.getByText(/^Advanced: let AI agents/));
+  await user.click(await screen.findByRole("button", { name: "Open the settings" }));
   const box = await screen.findByRole("checkbox", { name: /Let agents/ });
   expect(box).not.toBeChecked();
   expect(screen.queryByText("Connect an agent")).toBeNull();

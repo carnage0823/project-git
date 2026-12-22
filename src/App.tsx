@@ -1,4 +1,4 @@
-import { Bot, Moon, RefreshCw, Sparkles, Sun, UserRound } from "lucide-react";
+import { Moon, RefreshCw, Sparkles, Sun, UserRound } from "lucide-react";
 import { useEffect } from "react";
 import { onAgentAsked, onProjectChanged, onSnapshotFailed } from "./api";
 import { APP_NAME } from "./brand";
@@ -31,7 +31,6 @@ export function App() {
     review,
     catchUp,
     managingAgents,
-    manageAgents,
     managingKeys,
     asking,
     ask,
@@ -99,9 +98,6 @@ export function App() {
             Assistant
           </Button>
         )}
-        <Button look="quiet" onClick={() => manageAgents(true)} aria-label="AI agents">
-          <Bot aria-hidden className="size-4" />
-        </Button>
         <Button look="quiet" onClick={() => manageAccounts(true)} aria-label="GitHub accounts">
           <UserRound aria-hidden className="size-4" />
         </Button>

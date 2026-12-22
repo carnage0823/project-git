@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
-import type { About, AgentProgram, AgentStatus, AppError } from "../api";
+import type { About, AgentProgram, AppError } from "../api";
 import {
   agentKey,
   showAgent,
@@ -50,7 +50,7 @@ type Props = {
 
 /** The person's own agent, with its own sign-in, in a terminal inside the window. */
 export default function AgentPanel({ folder, program, installed }: Props) {
-  const { asking, manageAgents, managingAgents } = useStore();
+  const asking = useStore((state) => state.asking);
   const key = agentKey(program, folder);
   const state = useAgentStates((states) => states[key]);
   const place = useRef<HTMLDivElement>(null);
@@ -59,15 +59,9 @@ export default function AgentPanel({ folder, program, installed }: Props) {
   const [question, setQuestion] = useState(
     asking?.question ? forAgent(asking.about, asking.question) : "",
   );
-  const [link, setLink] = useState<AgentStatus | null>(null);
   const name = programNames[program];
 
   useEffect(() => (place.current ? showAgent(place.current, key) : undefined), [key]);
-
-  useEffect(() => {
-    // Only used for a hint.
-    if (!managingAgents) api.agentStatus().then(setLink, () => {});
-  }, [managingAgents]);
 
   async function attempt(step: () => Promise<void>) {
     setStarting(true);
@@ -137,18 +131,6 @@ export default function AgentPanel({ folder, program, installed }: Props) {
                 <p className="text-muted">
                   It works as in any terminal: it can read and change this project by itself, and
                   asks you in its own way. This app shows you what it did.
-                </p>
-              )}
-              {link && !link.on && (
-                <p className="text-muted">
-                  It can also see this window and ask for your approval here.{" "}
-                  <button
-                    type="button"
-                    className="cursor-pointer rounded text-accent underline"
-                    onClick={() => manageAgents(true)}
-                  >
-                    Set that up
-                  </button>
                 </p>
               )}
             </>

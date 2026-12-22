@@ -95,6 +95,12 @@ const tools: Tool[] = [
     words: "remote remove url address",
     body: () => <Simple action="disconnect" name="Preview disconnecting" />,
   },
+  {
+    title: "Advanced: let AI agents ask through this app",
+    about: "Most people don't need this. Agents work, and you see what they did, without it.",
+    words: "mcp connect claude code codex approve robot",
+    body: ManageAgents,
+  },
 ];
 
 const statusText = { here: "In the app", planned: "Not yet", internal: "Works behind the scenes" };
@@ -197,6 +203,11 @@ function Simple({ action, name }: SimpleProps) {
       {name}
     </Button>
   );
+}
+
+function ManageAgents() {
+  const manageAgents = useStore((state) => state.manageAgents);
+  return <Button onClick={() => manageAgents(true)}>Open the settings</Button>;
 }
 
 function LostWork({ project }: Props) {
