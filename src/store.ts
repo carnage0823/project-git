@@ -50,8 +50,6 @@ type State = {
   managingAccounts: boolean;
   /** A folder that could be turned into a project, after it failed to open as one. */
   plainFolder: string | null;
-  /** Whether safety copies are made by themselves. */
-  snapshots: boolean;
 
   checkGit: () => Promise<void>;
   chooseProject: () => Promise<void>;
@@ -59,7 +57,6 @@ type State = {
   refresh: () => Promise<void>;
   /** Refreshes quietly, without touching messages or buttons. */
   sync: () => Promise<void>;
-  setSnapshots: (on: boolean) => Promise<void>;
   closeProject: () => void;
   startProject: () => Promise<void>;
   openPractice: () => Promise<void>;
@@ -112,7 +109,6 @@ type Asking = {
 export type Talker = "key" | AgentProgram;
 
 const TALKER = "talker";
-const SNAPSHOTS_OFF = "snapshots-off";
 
 export const useStore = create<State>()((set, get) => {
   let syncing = false;
@@ -136,7 +132,7 @@ export const useStore = create<State>()((set, get) => {
     const project = await api.readProject(folder);
     let stale: string | null = null;
     try {
-      await api.watchProject(project.folder, get().snapshots);
+      await api.watchProject(project.folder);
     } catch (error) {
       stale = api.toAppError(error).message;
     }
@@ -171,7 +167,6 @@ export const useStore = create<State>()((set, get) => {
     offeredMessage: "",
     managingAccounts: false,
     plainFolder: null,
-    snapshots: localStorage.getItem(SNAPSHOTS_OFF) === null,
 
     checkGit: () => attempt(async () => ({ git: await api.checkGit() })),
     chooseProject: () =>
@@ -215,12 +210,6 @@ export const useStore = create<State>()((set, get) => {
           void get().sync();
         }
       }
-    },
-    setSnapshots: async (snapshots) => {
-      if (snapshots) localStorage.removeItem(SNAPSHOTS_OFF);
-      else localStorage.setItem(SNAPSHOTS_OFF, "1");
-      set({ snapshots });
-      await get().refresh();
     },
     closeProject: () => {
       set({

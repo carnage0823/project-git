@@ -1,17 +1,15 @@
-//! Hidden copies of uncommitted work.
+//! Hidden copies of uncommitted work, made just before the app changes files.
 //!
 //! A snapshot is an ordinary Git commit that no branch contains, kept by a private name
 //! under `refs/branchboard/`. Making one never touches the files, the index or any branch.
 
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 
 use crate::git::Extra;
-use crate::{Error, Repository, Result};
+use crate::{Repository, Result};
 
 const PREFIX: &str = "refs/branchboard/snapshots/";
 const KEEP: usize = 60;
@@ -153,35 +151,6 @@ impl Repository {
             }
         }
         Ok(())
-    }
-}
-
-/// Makes snapshots of several working folders at regular times, until it is dropped.
-pub struct SnapshotKeeper {
-    /// Dropping this wakes the thread, which then ends.
-    _stop: Sender<()>,
-}
-
-impl SnapshotKeeper {
-    pub fn start(
-        folders: Vec<Repository>,
-        every: Duration,
-        on_failure: impl Fn(Error) + Send + 'static,
-    ) -> Self {
-        let (stop, stopped) = mpsc::channel();
-        thread::spawn(move || {
-            loop {
-                for folder in &folders {
-                    if let Err(error) = folder.take_snapshot("Automatic copy") {
-                        on_failure(error);
-                    }
-                }
-                if stopped.recv_timeout(every) != Err(RecvTimeoutError::Timeout) {
-                    return;
-                }
-            }
-        });
-        Self { _stop: stop }
     }
 }
 

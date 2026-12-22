@@ -12,7 +12,7 @@ import { ago, count } from "../words";
 
 /** What was done here, and earlier versions of uncommitted work. */
 export function Safety({ project }: { project: Overview }) {
-  const { undo, busy, snapshots: automatic, setSnapshots } = useStore();
+  const { undo, busy } = useStore();
   const { folder, readAt } = project;
   const done = useLoad(`${folder}\n${readAt}`, () => api.listDone(folder));
   const snapshots = useLoad(`${folder}\n${readAt}`, () => api.listSnapshots(folder));
@@ -50,7 +50,7 @@ export function Safety({ project }: { project: Overview }) {
         {snapshots.error ? (
           <Empty>{snapshots.error.message}</Empty>
         ) : !snapshots.value?.length ? (
-          <Empty>None yet. One is made when there are changes that aren't committed.</Empty>
+          <Empty>None. One is made just before this app changes files that aren't committed.</Empty>
         ) : (
           <ul className="divide-y divide-line">
             {snapshots.value.map((snapshot) => (
@@ -60,19 +60,10 @@ export function Safety({ project }: { project: Overview }) {
         )}
       </Section>
 
-      <label className="mt-4 flex w-fit items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={automatic}
-          disabled={busy}
-          onChange={(event) => setSnapshots(event.target.checked)}
-        />
-        Make a copy every 5 minutes while this project is open
-      </label>
-      <p className="mt-2 text-sm text-muted">
+      <p className="mt-4 text-sm text-muted">
         Copies stay on this computer, inside the project's hidden Git folder, for up to 14 days. The
         newest 60 are kept. Files that usually hold passwords, such as .env, and files over 50 MB
-        are never copied. A copy is always made before this app changes your files.
+        are never copied.
       </p>
     </>
   );

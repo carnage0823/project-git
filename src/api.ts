@@ -267,14 +267,11 @@ export const readCommit = (folder: string, id: string) =>
   invoke<CommitDetails>("read_commit", { folder, id });
 export const compare = (folder: string, ours: string, theirs: string) =>
   invoke<Comparison>("compare", { folder, ours, theirs });
-export const watchProject = (folder: string, snapshots: boolean) =>
-  invoke<void>("watch_project", { folder, snapshots });
+export const watchProject = (folder: string) => invoke<void>("watch_project", { folder });
 export const stopWatching = () => invoke<void>("stop_watching");
 export const listSnapshots = (folder: string) => invoke<Snapshot[]>("list_snapshots", { folder });
 export const listDone = (folder: string) => invoke<Done[]>("list_done", { folder });
 export const onProjectChanged = (handler: () => void) => listen("project-changed", handler);
-export const onSnapshotFailed = (handler: (error: AppError) => void) =>
-  listen<AppError>("snapshot-failed", ({ payload }) => handler(payload));
 export const proposeAction = (folder: string, action: Action) =>
   invoke<Proposal>("propose_action", { folder, action });
 export const proposeUndo = (folder: string, undoId: number) =>

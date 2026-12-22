@@ -36,7 +36,7 @@ only `approve_danger`, after a second confirmation, carries them out.
 
 ## Snapshots
 
-`crates/core/src/snapshot.rs` keeps copies of uncommitted work as Git commits that no branch
+`crates/core/src/snapshot.rs` keeps copies of uncommitted work, made just before an action changes files, as Git commits that no branch
 contains, named `refs/branchboard/snapshots/…`. They are made with a separate index, so the
 person's files, index and branches are untouched. An ordinary upload never includes them, but
 `git push --mirror` run elsewhere would. Files that usually hold secrets, and new files over 50 MB,

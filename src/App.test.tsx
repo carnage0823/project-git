@@ -248,15 +248,18 @@ test("lists safety copies and brings one file back", async () => {
     { id: 4, time: 0, message: "Discarded the changes.", undone: false, canUndo: true },
     { id: 3, time: 0, message: "Created the branch “x”.", undone: true, canUndo: false },
   ];
-  answers.list_snapshots = () => [{ id: "s1", time: 0, reason: "Automatic copy", branch: "main" }];
+  answers.list_snapshots = () => [
+    { id: "s1", time: 0, reason: "Before: Discard changes", branch: "main" },
+  ];
   answers.read_commit = () => ({ message: "", changes: project.changes });
   answers.read_diff = () => ({ kind: "binary" });
   const user = await openProject();
   await user.click(screen.getByRole("button", { name: "Safety" }));
   expect(await screen.findByText("Already undone")).toBeVisible();
   expect(screen.getAllByRole("button", { name: "Undo" })).toHaveLength(1);
+  expect(screen.queryByRole("checkbox")).toBeNull();
 
-  await user.click(screen.getByRole("button", { name: /Automatic copy/ }));
+  await user.click(screen.getByRole("button", { name: /Before: Discard changes/ }));
   await user.click(await screen.findByRole("button", { name: /cart\.js/ }));
   await user.click(screen.getByRole("button", { name: "Bring back this file" }));
   await screen.findByRole("dialog");

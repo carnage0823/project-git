@@ -8,7 +8,6 @@ mod terminal;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use std::time::Duration;
 
 use agents::{Access, AgentKind, AgentStatus, Agents, OnScreen};
 use branchboard_ai::{About, Assistant, Draft, Endpoints, Key, KeyList, KeyStore, Provider, Reply};
@@ -21,7 +20,7 @@ use branchboard_core::files::{Entry, FilePreview};
 use branchboard_core::ignore::{Reason, Rule, Suggestion};
 use branchboard_core::news::{ClashAlert, Review};
 use branchboard_core::overview::{Commit, FileChange, Overview};
-use branchboard_core::snapshot::{Snapshot, SnapshotKeeper};
+use branchboard_core::snapshot::Snapshot;
 use branchboard_core::{Error, ErrorKind, Git, GitVersion, ProjectWatcher, Repository, Result};
 use branchboard_github::{AccountStore, CanSee, Details, GitHub, SignIn, SignInProgress};
 use branchboard_storage::Keychain;
@@ -36,11 +35,10 @@ use terminal::{Program, Size, Terminals};
 /// Set when building, once the app is registered with GitHub. Until then people sign in
 /// with a token.
 const GITHUB_CLIENT_ID: Option<&str> = option_env!("BRANCHBOARD_GITHUB_CLIENT_ID");
-const SNAPSHOT_EVERY: Duration = Duration::from_secs(5 * 60);
 
 /// Work that goes on for the project on screen. Replacing it stops the previous one's.
 #[derive(Default)]
-struct Watching(Mutex<Option<(ProjectWatcher, Option<SnapshotKeeper>)>>);
+struct Watching(Mutex<Option<ProjectWatcher>>);
 
 // `async` here means "off the main thread", so the window never freezes while Git runs.
 
@@ -112,35 +110,21 @@ fn compare(folder: &Path, ours: &str, theirs: &str) -> Result<Comparison> {
     open(folder)?.compare(ours, theirs)
 }
 
-/// Sends `project-changed` to the window whenever something changes on disk, and keeps
-/// safety copies of every working folder if `snapshots` is on.
+/// Sends `project-changed` to the window whenever something changes on disk.
 #[tauri::command(async)]
 fn watch_project<R: Runtime>(
     app: AppHandle<R>,
     watching: State<'_, Watching>,
     on_screen: State<'_, OnScreen>,
     folder: &Path,
-    snapshots: bool,
 ) -> Result<()> {
     let project = open(folder)?;
     on_screen.set(Some(project.clone()));
-    let changed = app.clone();
     // Sending only fails while the app is closing.
     let watcher = ProjectWatcher::start(&project.folders_to_watch()?, move || {
-        let _ = changed.emit("project-changed", ());
+        let _ = app.emit("project-changed", ());
     })?;
-    let keeper = if snapshots {
-        let mut folders = Vec::new();
-        for item in project.working_folders()?.into_iter().filter(|item| item.exists) {
-            folders.push(open(&item.folder)?);
-        }
-        Some(SnapshotKeeper::start(folders, SNAPSHOT_EVERY, move |error| {
-            let _ = app.emit("snapshot-failed", error);
-        }))
-    } else {
-        None
-    };
-    *watching.0.lock().unwrap_or_else(PoisonError::into_inner) = Some((watcher, keeper));
+    *watching.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(watcher);
     Ok(())
 }
 

@@ -1,8 +1,6 @@
 use branchboard_core::action::{Action, ActionDesk, Requester};
-use branchboard_core::snapshot::SnapshotKeeper;
 use branchboard_core::{Git, Repository};
 use branchboard_testkit::TestRepo;
-use std::time::{Duration, Instant};
 
 fn open(repo: &TestRepo) -> Repository {
     Repository::open(Git::locate().unwrap(), repo.folder()).unwrap()
@@ -124,23 +122,4 @@ fn only_restores_real_snapshots() {
     let id = repo.git(&["rev-parse", "HEAD"]);
     let action = Action::RestoreSnapshot { id, paths: None };
     assert!(desk.propose(open(&repo), Requester::Person, action).is_err());
-}
-
-#[test]
-fn keeps_copies_by_itself_until_stopped() {
-    let repo = TestRepo::with_commit();
-    repo.write("a.txt", "first");
-    let every = Duration::from_millis(50);
-    let keeper = SnapshotKeeper::start(vec![open(&repo)], every, |error| panic!("{error}"));
-    let wait_for = |count| {
-        let start = Instant::now();
-        while open(&repo).snapshots().unwrap().len() < count {
-            assert!(start.elapsed() < Duration::from_secs(20), "no snapshot was made");
-            std::thread::sleep(every);
-        }
-    };
-    wait_for(1);
-    repo.write("a.txt", "second");
-    wait_for(2);
-    drop(keeper);
 }

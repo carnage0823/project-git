@@ -1,6 +1,6 @@
 import { Moon, RefreshCw, Sparkles, Sun, UserRound } from "lucide-react";
 import { useEffect } from "react";
-import { onAgentAsked, onMessageOffered, onProjectChanged, onSnapshotFailed } from "./api";
+import { onAgentAsked, onMessageOffered, onProjectChanged } from "./api";
 import { APP_NAME } from "./brand";
 import { AccountsWindow } from "./screens/AccountsWindow";
 import { AgentsWindow } from "./screens/AgentsWindow";
@@ -55,11 +55,6 @@ export function App() {
     const listening = onProjectChanged(() => void sync());
     return () => void listening.then((stop) => stop());
   }, [sync]);
-
-  useEffect(() => {
-    const listening = onSnapshotFailed((failure) => useStore.setState({ error: failure }));
-    return () => void listening.then((stop) => stop());
-  }, []);
 
   useEffect(() => {
     const listening = onAgentAsked(() => void loadWaiting());
