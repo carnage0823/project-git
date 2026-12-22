@@ -1,5 +1,6 @@
 //! Exchanging work with the online copy and between branches.
 
+use super::branch::{full_name, open_in};
 use super::commit::{needs_identity, still_there};
 use super::{Plan, Preview, Step, Undo, invalid, listed, owned};
 use crate::account::{Accounts, SETTING};
@@ -7,10 +8,18 @@ use crate::diff::Combining;
 use crate::overview::{Unfinished, Upload};
 use crate::{Head, Repository, Result};
 
-pub(super) fn plan_upload(repository: &Repository, accounts: &dyn Accounts) -> Result<Plan> {
-    let Head::Branch { name } = repository.head()? else {
-        return Err(invalid("Only a branch with commits can be uploaded."));
+/// Uploads the open branch, or another one by its name.
+pub(super) fn plan_upload(
+    repository: &Repository,
+    accounts: &dyn Accounts,
+    other: Option<&str>,
+) -> Result<Plan> {
+    let name = match (other, repository.head()?) {
+        (Some(name), _) => name.to_owned(),
+        (None, Head::Branch { name }) => name,
+        _ => return Err(invalid("Only a branch with commits can be uploaded.")),
     };
+    let source = full_name(&name);
     let branch = current(repository, &name)?;
     let (remote, target, link, ahead) = match branch {
         Upload::NoRemote => {
@@ -36,7 +45,7 @@ pub(super) fn plan_upload(repository: &Repository, accounts: &dyn Accounts) -> R
         }
     };
     let hidden = format!("--remotes={remote}");
-    let range = ["HEAD", "--not", &hidden];
+    let range = [&*source, "--not", &hidden];
     let count = match ahead {
         Some(ahead) => ahead.to_string(),
         None => repository.ask(&[&["rev-list", "--count"], &range[..]].concat())?,
@@ -52,7 +61,7 @@ pub(super) fn plan_upload(repository: &Repository, accounts: &dyn Accounts) -> R
         what_happens.push(format!("“{name}” will be linked to its online copy from now on."));
     }
     let uncommitted = repository.changes()?.len();
-    if uncommitted > 0 {
+    if other.is_none() && uncommitted > 0 {
         what_happens.push("Changes that aren't committed yet are not uploaded.".into());
     }
     let mut cautions = repository.worries_about_commits(&range)?;
@@ -61,7 +70,7 @@ pub(super) fn plan_upload(repository: &Repository, accounts: &dyn Accounts) -> R
             .into(),
     );
 
-    let route = format!("refs/heads/{name}:{target}");
+    let route = format!("{source}:{target}");
     let mut arguments = vec!["push", "--quiet"];
     if link {
         arguments.push("--set-upstream");
@@ -126,6 +135,87 @@ pub(super) fn plan_get_updates(repository: &Repository) -> Result<Plan> {
         }
         _ => Err(invalid("This branch isn't linked to an online copy.")),
     }
+}
+
+/// Lets a branch that isn't open catch up with its online copy, without touching any file.
+pub(super) fn plan_update_branch(repository: &Repository, name: &str) -> Result<Plan> {
+    let (upstream, behind) = match current(repository, name)? {
+        Upload::Linked { behind: 0, .. } => {
+            return Err(invalid(
+                "Nothing new was found at the last check. Check for updates to look again.",
+            ));
+        }
+        Upload::Linked { ahead, .. } if ahead > 0 => {
+            return Err(invalid(format!(
+                "“{name}” and its online copy both have new commits. Switch to it first, so they can be combined."
+            )));
+        }
+        Upload::Linked { upstream, behind, .. } => (upstream, behind),
+        _ => return Err(invalid("This branch isn't linked to an online copy.")),
+    };
+    stays_closed(repository, name)?;
+    let before = repository.commit(&full_name(name))?;
+    let after = repository.commit(&format!("refs/remotes/{upstream}"))?;
+    Ok(Plan {
+        preview: Preview {
+            title: format!("Get updates for “{name}”"),
+            what_happens: vec![
+                format!(
+                    "{} from “{upstream}” will be added to “{name}”.",
+                    commits(&behind.to_string())
+                ),
+                "You stay on the branch that is open, and your files don't change.".into(),
+            ],
+            can_undo: true,
+            ..Preview::default()
+        },
+        done: format!("“{name}” is up to date."),
+        undo: Some(Undo::UpdateBranch { name: name.into(), before, after: after.clone() }),
+        // Git itself also refuses if the branch is open in any folder.
+        steps: vec![Step::git(&["branch", "--force", "--no-track", name, &after])],
+        changes_files: false,
+    }
+    .ready())
+}
+
+pub(super) fn plan_undo_update_branch(
+    repository: &Repository,
+    name: &str,
+    before: &str,
+    after: &str,
+) -> Result<Plan> {
+    if repository.resolve_commit(&full_name(name))?.as_deref() != Some(after) {
+        return Err(invalid(format!(
+            "“{name}” has changed since then, so going back could lose work."
+        )));
+    }
+    stays_closed(repository, name)?;
+    Ok(Plan {
+        preview: Preview {
+            title: format!("Undo the updates for “{name}”"),
+            what_happens: vec![
+                format!("“{name}” goes back to how it was. The updates stay online."),
+                "Your files don't change.".into(),
+            ],
+            can_undo: false,
+            ..Preview::default()
+        },
+        done: format!("“{name}” is back to how it was."),
+        undo: None,
+        steps: vec![Step::git(&["branch", "--force", "--no-track", name, before])],
+        changes_files: false,
+    }
+    .ready())
+}
+
+/// Moving a branch that is open somewhere would make its files look changed.
+fn stays_closed(repository: &Repository, name: &str) -> Result<()> {
+    let folder = open_in(repository, name)?;
+    if folder.is_empty() {
+        return Ok(());
+    }
+    Err(invalid(format!("“{name}” is open in a working folder. Do this in that folder instead."))
+        .with_detail(&folder))
 }
 
 /// Brings another branch's work into the open one.

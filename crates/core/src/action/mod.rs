@@ -87,6 +87,13 @@ pub enum Action {
     /// Sends the open branch to the online copy.
     Upload,
     GetUpdates,
+    /// The same for a branch that isn't open. Touches no files.
+    UploadBranch {
+        name: String,
+    },
+    UpdateBranch {
+        name: String,
+    },
     /// Brings another branch, by its full name, into the open one.
     Combine {
         branch: String,
@@ -309,6 +316,11 @@ enum Undo {
     RenameBranch {
         from: String,
         to: String,
+    },
+    UpdateBranch {
+        name: String,
+        before: String,
+        after: String,
     },
     CreateTag {
         name: String,
@@ -743,7 +755,11 @@ impl ActionDesk {
                 Action::Commit { message, paths } => {
                     commit::plan_commit(repository, message, paths)
                 }
-                Action::Upload => sync::plan_upload(repository, &*self.accounts),
+                Action::Upload => sync::plan_upload(repository, &*self.accounts, None),
+                Action::UploadBranch { name } => {
+                    sync::plan_upload(repository, &*self.accounts, Some(name))
+                }
+                Action::UpdateBranch { name } => sync::plan_update_branch(repository, name),
                 Action::GetUpdates => sync::plan_get_updates(repository),
                 Action::Combine { branch } => sync::plan_combine(repository, branch),
                 Action::Finish => sync::plan_finish(repository),
@@ -828,6 +844,9 @@ impl ActionDesk {
                     history::plan_undo_rewind(repository, before, after)
                 }
                 Some(Undo::RenameBranch { from, to }) => branch::plan_rename(repository, to, from),
+                Some(Undo::UpdateBranch { name, before, after }) => {
+                    sync::plan_undo_update_branch(repository, name, before, after)
+                }
                 Some(Undo::CreateTag { name }) => tag::plan_delete(repository, name),
                 Some(Undo::DeleteTag { name, object }) => {
                     tag::plan_undo_delete(repository, name, object)

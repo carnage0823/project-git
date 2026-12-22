@@ -234,7 +234,7 @@ pub(super) fn leaves_nothing_behind(repository: &Repository, commit: &str) -> Re
 }
 
 /// The working folder that has a branch open, or an empty text.
-fn open_in(repository: &Repository, name: &str) -> Result<String> {
+pub(super) fn open_in(repository: &Repository, name: &str) -> Result<String> {
     repository.ask(&["for-each-ref", "--format=%(worktreepath)", &full_name(name)])
 }
 
@@ -259,7 +259,7 @@ pub(super) fn check_name(repository: &Repository, name: &str) -> Result<()> {
     }
 }
 
-fn full_name(branch: &str) -> String {
+pub(super) fn full_name(branch: &str) -> String {
     format!("refs/heads/{branch}")
 }
 

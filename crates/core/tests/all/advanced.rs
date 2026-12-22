@@ -456,3 +456,51 @@ fn names_the_projects_inside_before_downloading_them() {
     assert!(preview.cautions[0].contains("trust"));
     assert!(three().refuses(Action::GetParts).contains("doesn't contain"));
 }
+
+#[test]
+fn another_branch_catches_up_without_being_opened() {
+    let me = Person::with(TestRepo::ahead_and_behind());
+    me.repo.git(&["branch", "--track", "late", "origin/main"]);
+    let new = me.id("late");
+    me.repo.git(&["branch", "--force", "--no-track", "late", "late~1"]);
+    let old = me.id("late");
+    me.repo.write("ours.txt", "still editing\n");
+    let head = me.id("HEAD");
+
+    let update = || Action::UpdateBranch { name: "late".into() };
+    let done = me.act(update()).unwrap();
+    assert_eq!((me.id("late"), me.id("HEAD")), (new, head.clone()));
+    assert_eq!(me.read("ours.txt"), "still editing\n");
+    assert!(!me.exists("theirs.txt"));
+    assert!(me.refuses(update()).contains("Nothing new"));
+    me.undo(&done).unwrap();
+    assert_eq!(me.id("late"), old);
+    // It is still linked to its online copy.
+    me.act(update()).unwrap();
+
+    // Both sides have something new, or it is open: this can't be done from the outside.
+    me.repo.git(&["branch", "--track", "both", "origin/main"]);
+    me.repo.git(&["branch", "--force", "--no-track", "both", "main"]);
+    let refused = me.refuses(Action::UpdateBranch { name: "both".into() });
+    assert!(refused.contains("Switch to it first"), "{refused}");
+    let folder = me.repo.beside("late-folder");
+    me.repo.git(&["branch", "--force", "--no-track", "late", "late~1"]);
+    me.repo.git(&["worktree", "add", "--quiet", folder.to_str().unwrap(), "late"]);
+    assert!(me.refuses(update()).contains("open in a working folder"));
+}
+
+#[test]
+fn another_branch_can_be_uploaded_without_being_opened() {
+    let me = Person::with(TestRepo::ahead_and_behind());
+    me.repo.git(&["branch", "--no-track", "side", "origin/main"]);
+    me.repo.git(&["switch", "--quiet", "side"]);
+    me.repo.commit_file("side.txt", "side\n", "Side work");
+    me.repo.git(&["switch", "--quiet", "main"]);
+    me.repo.write("ours.txt", "still editing\n");
+    let proposal = me.propose(Action::UploadBranch { name: "side".into() }).unwrap();
+    let shown = proposal.preview.what_happens.join(" ");
+    assert!(shown.starts_with("1 commit will be uploaded to “side”"), "{shown}");
+    me.desk.approve(proposal.id).unwrap();
+    assert_eq!(me.id("origin/side"), me.id("side"));
+    assert!(me.refuses(Action::UploadBranch { name: "side".into() }).contains("already uploaded"));
+}

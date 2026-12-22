@@ -598,6 +598,21 @@ test("an agent is connected with one click, and disconnected with another", asyn
   expect(await screen.findByRole("button", { name: "Connect Claude Code" })).toBeVisible();
 });
 
+test("a branch that isn't open can get its updates", async () => {
+  const behind = (name: string, ahead: number) =>
+    branch(name, { upload: { kind: "linked", upstream: `origin/${name}`, ahead, behind: 2 } });
+  answers.read_project = () => ({ ...project, branches: [behind("late", 0), behind("both", 1)] });
+  const user = await openProject();
+  await user.click(await screen.findByRole("button", { name: /^late/ }));
+  expect(screen.getByRole("button", { name: "Check for updates" })).toBeEnabled();
+  await user.click(screen.getByRole("button", { name: "Get updates" }));
+  await expect.poll(() => calls).toContain("propose_action");
+  await user.click(await screen.findByRole("button", { name: "Cancel" }));
+  await user.click(screen.getByRole("button", { name: /^both/ }));
+  expect(screen.queryByRole("button", { name: "Get updates" })).toBeNull();
+  expect(screen.getByText(/Switch to this branch to combine them/)).toBeVisible();
+});
+
 test("a dangerous action needs a second confirmation", async () => {
   const danger = { ...proposal, preview: { ...proposal.preview, danger: true } };
   answers.propose_action = () => danger;

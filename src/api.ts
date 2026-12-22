@@ -119,6 +119,7 @@ export type Action =
   | { type: "connect"; address: string }
   | { type: "commit"; message: string; paths: string[] }
   | { type: "upload" }
+  | { type: "uploadBranch" | "updateBranch"; name: string }
   | { type: "getUpdates" }
   | { type: "combine"; branch: string }
   | { type: "finish" }

@@ -615,13 +615,13 @@
     "command": "pull",
     "status": "here",
     "what": "Get updates",
-    "where": "Now"
+    "where": "Now, Branch page"
   },
   {
     "command": "push",
     "status": "here",
     "what": "Upload, or replace the online copy",
-    "where": "Now, More"
+    "where": "Now, Branch page, More"
   },
   {
     "command": "quiltimport",

@@ -1,3 +1,4 @@
+import { CloudDownload, CloudUpload, Download } from "lucide-react";
 import * as api from "../api";
 import type { Branch, Overview } from "../api";
 import { useStore } from "../store";
@@ -13,9 +14,13 @@ import { uploadText } from "../words";
 
 /** A branch that is not open in this folder. */
 export function BranchView({ branch, project }: { branch: Branch; project: Overview }) {
-  const { busy, propose, openProject, view } = useStore();
+  const { busy, propose, openProject, view, checkOnline } = useStore();
   const { commit, openIn } = branch;
   const { folder } = project;
+  const upload = branch.online ? null : branch.upload;
+  const [ahead, behind] = upload?.kind === "linked" ? [upload.ahead, upload.behind] : [0, 0];
+  const canUpload =
+    upload?.kind === "notLinked" || upload?.kind === "gone" || (ahead > 0 && behind === 0);
   const { value: commits, error } = useLoad(
     `${folder}
 ${commit}`,
@@ -29,6 +34,13 @@ ${commit}`,
       </p>
       <h1 className="text-2xl font-semibold tracking-tight break-words">{branch.name}</h1>
       {branch.upload && <p className="mt-1 text-sm text-muted">{uploadText(branch.upload)}.</p>}
+      {behind > 0 && (openIn || ahead > 0) && (
+        <p className="mt-1 text-sm">
+          {openIn
+            ? "To get the updates, go to its working folder."
+            : "This computer and the online copy both have new commits. Switch to this branch to combine them."}
+        </p>
+      )}
 
       <div className="mt-4 flex flex-wrap gap-2">
         {!branch.online &&
@@ -45,6 +57,30 @@ ${commit}`,
               Switch to this branch
             </Button>
           ))}
+        {behind > 0 && ahead === 0 && !openIn && (
+          <Button
+            onClick={() => propose({ type: "updateBranch", name: branch.name })}
+            disabled={busy}
+          >
+            <Download aria-hidden className="size-4" />
+            Get updates
+          </Button>
+        )}
+        {canUpload && (
+          <Button
+            onClick={() => propose({ type: "uploadBranch", name: branch.name })}
+            disabled={busy}
+          >
+            <CloudUpload aria-hidden className="size-4" />
+            Upload
+          </Button>
+        )}
+        {upload && upload.kind !== "noRemote" && (
+          <Button onClick={checkOnline} disabled={busy}>
+            <CloudDownload aria-hidden className="size-4" />
+            Check for updates
+          </Button>
+        )}
         {project.head.kind === "branch" && (
           <Button
             onClick={() => propose({ type: "combine", branch: branch.fullName })}
