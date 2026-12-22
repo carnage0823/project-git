@@ -8,9 +8,13 @@ they change something in Git. This is off until you turn it on.
 
 ## Set it up
 
-1. Open **More**, then **Advanced: let AI agents ask through this app**, and choose **Let agents on this computer connect**.
-2. Press **Copy setup** beside your agent, and paste it where the window says.
-3. Restart the agent if it was running.
+1. Open **More**, then **Advanced: let AI agents ask through this app**.
+2. Press **Connect Claude Code** or **Connect Codex**.
+3. If the agent was already open, close it and start it again.
+
+This adds an entry called `branchboard` to the agent's own settings, for all projects on this
+computer. **Disconnect** removes it and turns the connection off. For another agent, choose
+**Set up another agent by hand**, press **Copy setup**, and paste it into that agent's settings.
 
 Any agent works that supports the Model Context Protocol (MCP) over HTTP.
 
@@ -35,7 +39,8 @@ don't get file contents from it. They reach only the project on screen and its w
   prevent it. If your agent lets you block commands such as `git commit`, do that too.
 - The name in a request is what the agent calls itself. Nothing proves it.
 - The setup contains a secret code. Anyone who has it, and can run programs on this computer, can
-  make requests. **Make a new code** disconnects every agent.
+  make requests. **Make a new code** shuts out everyone who has the old one. Agents that you connected with a
+  click get the new one by themselves.
 - What an agent learns may go to its AI provider, under your agreement with that provider.
 
 ## Working beside agents

@@ -292,12 +292,18 @@ export const listWaiting = (folder: string) => invoke<Proposal[]>("list_waiting"
 export const onAgentAsked = (handler: () => void) => listen("agent-asked", handler);
 
 export type AgentKind = "claudeCode" | "codex" | "other";
-export type AgentStatus = { on: boolean; problem: AppError | null };
+export type AgentStatus = {
+  on: boolean;
+  problem: AppError | null;
+  /** The agents that this app has set up. */
+  connected: AgentProgram[];
+};
 
 export const agentStatus = () => invoke<AgentStatus>("agent_status");
-export const turnAgents = (on: boolean) => invoke<AgentStatus>("turn_agents", { on });
-export const renewAgentCode = () => invoke<AgentStatus>("renew_agent_code");
-/** Puts the settings for an agent on the clipboard, without showing them to the window. */
+export const connectAgent = (program: AgentProgram) => invoke<void>("connect_agent", { program });
+export const disconnectAgents = () => invoke<void>("disconnect_agents");
+export const renewAgentCode = () => invoke<void>("renew_agent_code");
+
 /** An agent that can run inside the window. */
 export type AgentProgram = "claudeCode" | "codex";
 type Size = { rows: number; cols: number };

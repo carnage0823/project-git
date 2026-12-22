@@ -1,6 +1,7 @@
 //! The desktop shell: passes requests from the window to the core, and holds no Git logic.
 
 mod agents;
+mod connect;
 mod labels;
 mod seen;
 mod terminal;
@@ -194,20 +195,24 @@ fn list_waiting(desk: State<'_, Arc<ActionDesk>>, folder: &Path) -> Result<Vec<P
 }
 
 #[tauri::command(async)]
-fn agent_status(agents: State<'_, Agents>) -> AgentStatus {
+fn agent_status(agents: State<'_, Agents>) -> Result<AgentStatus> {
     agents.status()
 }
 
+/// Adds this app to an agent's own settings. Only a click leads here.
 #[tauri::command(async)]
-fn turn_agents(agents: State<'_, Agents>, on: bool) -> Result<AgentStatus> {
-    agents.turn(on)?;
-    Ok(agents.status())
+fn connect_agent(agents: State<'_, Agents>, program: Program) -> Result<()> {
+    agents.connect(program)
 }
 
 #[tauri::command(async)]
-fn renew_agent_code(agents: State<'_, Agents>) -> Result<AgentStatus> {
-    agents.renew()?;
-    Ok(agents.status())
+fn disconnect_agents(agents: State<'_, Agents>) -> Result<()> {
+    agents.turn_off()
+}
+
+#[tauri::command(async)]
+fn renew_agent_code(agents: State<'_, Agents>) -> Result<()> {
+    agents.renew()
 }
 
 /// Copies the settings for an agent. The window never gets to see the secret code.
@@ -588,7 +593,8 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             version_marks,
             list_waiting,
             agent_status,
-            turn_agents,
+            connect_agent,
+            disconnect_agents,
             renew_agent_code,
             copy_agent_setup,
             installed_agents,

@@ -22,7 +22,7 @@ that sign-in: it only passes on what you type and what the agent prints.
   does quitting the app. **Continue the last conversation** picks up where it was.
 - Help buttons such as **Explain** only fill in the question. You press Enter.
 - If agents may connect (under **More**, **Advanced**), Claude Code started here can also see the window and ask for
-  your approval in it. Codex needs the setup from that window once.
+  your approval in it. Codex has to be connected there once.
 - F6 leaves the terminal with the keyboard. The button with two arrows makes the panel larger.
 
 ## A free AI on this computer

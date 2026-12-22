@@ -9,8 +9,9 @@ use branchboard_core::{Error, ErrorKind, Repository, Result};
 use branchboard_storage::{Vault, read_or_default, write};
 use serde::{Deserialize, Serialize};
 
+use crate::connect::{RealSettings, Settings as AgentSettings};
 use crate::labels::Labels;
-use crate::terminal::Link;
+use crate::terminal::{Link, Program};
 
 /// Always the same, so that agents keep working after a restart.
 const PORT: u16 = 47_615;
@@ -58,6 +59,9 @@ impl Host for Access {
 #[derive(Default, Serialize, Deserialize)]
 struct Settings {
     on: bool,
+    /// The agents whose settings this app has changed.
+    #[serde(default)]
+    connected: Vec<Program>,
 }
 
 #[derive(Serialize)]
@@ -66,6 +70,7 @@ pub struct AgentStatus {
     on: bool,
     /// Why it isn't working, if it should be.
     problem: Option<Error>,
+    connected: Vec<Program>,
 }
 
 /// An agent program whose settings the app knows how to write.
@@ -87,6 +92,7 @@ pub struct Agents {
     file: PathBuf,
     vault: Box<dyn Vault>,
     access: Arc<Access>,
+    settings: Box<dyn AgentSettings>,
     port: u16,
     running: Mutex<Running>,
 }
@@ -94,7 +100,8 @@ pub struct Agents {
 impl Agents {
     pub fn new(file: PathBuf, vault: Box<dyn Vault>, access: Access) -> Self {
         let running = Mutex::new(Running::Off);
-        Self { file, vault, access: Arc::new(access), port: PORT, running }
+        let settings = Box::new(RealSettings);
+        Self { file, vault, access: Arc::new(access), settings, port: PORT, running }
     }
 
     /// Turns it on again after a restart, if it was on.
@@ -104,40 +111,82 @@ impl Agents {
         }
     }
 
-    pub fn status(&self) -> AgentStatus {
-        match &*lock(&self.running) {
-            Running::Off => AgentStatus { on: false, problem: None },
-            Running::On(_) => AgentStatus { on: true, problem: None },
-            Running::Failed(error) => AgentStatus { on: true, problem: Some(error.clone()) },
-        }
+    pub fn status(&self) -> Result<AgentStatus> {
+        let connected = read_or_default::<Settings>(&self.file)?.connected;
+        Ok(match &*lock(&self.running) {
+            Running::Off => AgentStatus { on: false, problem: None, connected },
+            Running::On(_) => AgentStatus { on: true, problem: None, connected },
+            Running::Failed(error) => {
+                AgentStatus { on: true, problem: Some(error.clone()), connected }
+            }
+        })
     }
 
-    pub fn turn(&self, on: bool) -> Result<()> {
+    /// Turns it on, and adds this app to the agent's own settings.
+    pub fn connect(&self, program: Program) -> Result<()> {
         let mut running = lock(&self.running);
-        // Stops the previous one first, which frees the port.
-        *running = Running::Off;
-        write(&self.file, &Settings { on })?;
-        if on {
-            self.start(&mut running);
+        self.turn_on(&mut running)?;
+        self.settings.add(program, &self.code_and_address()?)?;
+        let mut settings: Settings = read_or_default(&self.file)?;
+        if !settings.connected.contains(&program) {
+            settings.connected.push(program);
         }
-        Ok(())
+        write(&self.file, &settings)
     }
 
-    /// Makes a new secret code, so that every agent has to be set up again.
+    /// Turns it off, and takes this app out of the settings it was added to.
+    pub fn turn_off(&self) -> Result<()> {
+        let mut running = lock(&self.running);
+        *running = Running::Off;
+        let mut settings: Settings = read_or_default(&self.file)?;
+        settings.on = false;
+        write(&self.file, &settings)?;
+        let mut result = Ok(());
+        // One that fails stays in the list, so that turning it off again tries again.
+        settings.connected.retain(|&program| match self.settings.remove(program) {
+            Ok(()) => false,
+            Err(error) => {
+                result = Err(error);
+                true
+            }
+        });
+        write(&self.file, &settings)?;
+        result
+    }
+
+    fn turn_on(&self, running: &mut Running) -> Result<()> {
+        if !matches!(running, Running::On(_)) {
+            let mut settings: Settings = read_or_default(&self.file)?;
+            settings.on = true;
+            write(&self.file, &settings)?;
+            self.start(running);
+        }
+        match running {
+            Running::Failed(error) => Err(error.clone()),
+            _ => Ok(()),
+        }
+    }
+
+    /// Makes a new secret code. Agents that were set up by hand have to be set up again.
     pub fn renew(&self) -> Result<()> {
         let mut running = lock(&self.running);
         let was_on = !matches!(*running, Running::Off);
+        // Stops it first, which frees the port.
         *running = Running::Off;
         self.vault.delete(TOKEN)?;
         if was_on {
             self.start(&mut running);
+            for program in read_or_default::<Settings>(&self.file)?.connected {
+                self.settings.add(program, &self.code_and_address()?)?;
+            }
         }
         Ok(())
     }
 
-    /// What to paste into the agent's settings. Contains the secret code.
+    /// What to paste into the agent's settings. Contains the secret code. Turns it on, too.
     pub fn setup(&self, kind: AgentKind) -> Result<String> {
-        let (token, address) = (self.token()?, self.address());
+        self.turn_on(&mut lock(&self.running))?;
+        let Link { code: token, address } = self.code_and_address()?;
         Ok(match kind {
             AgentKind::ClaudeCode => format!(
                 "claude mcp add --transport http branchboard --scope user {address} \
@@ -163,11 +212,12 @@ impl Agents {
         if !matches!(*lock(&self.running), Running::On(_)) {
             return Ok(None);
         }
-        Ok(Some(Link { address: self.address(), code: self.token()? }))
+        self.code_and_address().map(Some)
     }
 
-    fn address(&self) -> String {
-        format!("http://127.0.0.1:{}/mcp", self.port)
+    fn code_and_address(&self) -> Result<Link> {
+        let address = format!("http://127.0.0.1:{}/mcp", self.port);
+        Ok(Link { address, code: self.token()? })
     }
 
     fn start(&self, running: &mut Running) {
@@ -207,41 +257,82 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn is_off_until_asked_and_remembers_the_choice() {
-        let temp = tempfile::tempdir().unwrap();
-        let make = || {
-            let access = Access {
-                desk: Arc::default(),
-                labels: Arc::new(Labels::open(temp.path().join("labels.json"))),
-                on_screen: OnScreen::default(),
-                asked: Box::new(|| {}),
-            };
-            let file = temp.path().join("agents.json");
-            Agents { port: 0, ..Agents::new(file, Box::new(MemoryVault::default()), access) }
+    /// Remembers the code that each agent was given.
+    #[derive(Default, Clone)]
+    struct Pretend(Arc<Mutex<Vec<(Program, String)>>>, Arc<Mutex<bool>>);
+
+    impl AgentSettings for Pretend {
+        fn add(&self, program: Program, link: &Link) -> Result<()> {
+            self.remove(program)?;
+            lock(&self.0).push((program, link.code.clone()));
+            Ok(())
+        }
+
+        fn remove(&self, program: Program) -> Result<()> {
+            if *lock(&self.1) {
+                return Err(Error::new(ErrorKind::AiFailed, "No."));
+            }
+            lock(&self.0).retain(|(other, _)| *other != program);
+            Ok(())
+        }
+    }
+
+    fn agents(folder: &Path, settings: &Pretend) -> Agents {
+        let access = Access {
+            desk: Arc::default(),
+            labels: Arc::new(Labels::open(folder.join("labels.json"))),
+            on_screen: OnScreen::default(),
+            asked: Box::new(|| {}),
         };
-        let agents = make();
-        agents.resume();
-        assert!(!agents.status().on);
-        assert!(agents.link().unwrap().is_none());
-        agents.turn(true).unwrap();
-        let status = agents.status();
+        let real =
+            Agents::new(folder.join("agents.json"), Box::new(MemoryVault::default()), access);
+        Agents { port: 0, settings: Box::new(settings.clone()), ..real }
+    }
+
+    #[test]
+    fn one_click_connects_and_one_click_undoes_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let settings = Pretend::default();
+        let first = agents(temp.path(), &settings);
+        first.resume();
+        assert!(!first.status().unwrap().on);
+        assert!(first.link().unwrap().is_none());
+
+        first.connect(Program::ClaudeCode).unwrap();
+        first.connect(Program::ClaudeCode).unwrap();
+        let status = first.status().unwrap();
         assert!(status.on && status.problem.is_none());
-        assert_eq!(agents.link().unwrap().unwrap().code.len(), 64);
+        assert_eq!(status.connected, [Program::ClaudeCode]);
+        let code = first.link().unwrap().unwrap().code;
+        assert_eq!(*lock(&settings.0), [(Program::ClaudeCode, code.clone())]);
 
-        let code = agents.setup(AgentKind::ClaudeCode).unwrap();
-        assert_eq!(agents.setup(AgentKind::ClaudeCode).unwrap(), code);
-        agents.renew().unwrap();
-        assert_ne!(agents.setup(AgentKind::ClaudeCode).unwrap(), code);
-        assert!(agents.status().on);
+        // A new code reaches the connected agent by itself.
+        first.renew().unwrap();
+        let new = first.link().unwrap().unwrap().code;
+        assert_ne!(new, code);
+        assert_eq!(*lock(&settings.0), [(Program::ClaudeCode, new.clone())]);
         let saved = std::fs::read_to_string(temp.path().join("agents.json")).unwrap();
-        assert!(!saved.contains("token"));
+        assert!(!saved.contains(&new));
 
-        drop(agents);
-        let agents = make();
-        agents.resume();
-        assert!(agents.status().on);
-        agents.turn(false).unwrap();
-        assert!(!agents.status().on);
+        drop(first);
+        let second = agents(temp.path(), &settings);
+        second.resume();
+        assert!(second.status().unwrap().on);
+        *lock(&settings.1) = true;
+        assert!(second.turn_off().is_err());
+        let status = second.status().unwrap();
+        assert!(!status.on && status.connected.len() == 1);
+        *lock(&settings.1) = false;
+        second.turn_off().unwrap();
+        assert!(second.status().unwrap().connected.is_empty() && lock(&settings.0).is_empty());
+    }
+
+    #[test]
+    fn copying_the_setup_turns_it_on() {
+        let temp = tempfile::tempdir().unwrap();
+        let agents = agents(temp.path(), &Pretend::default());
+        let setup = agents.setup(AgentKind::Other).unwrap();
+        assert!(setup.contains(&agents.link().unwrap().unwrap().code));
+        assert!(agents.status().unwrap().on);
     }
 }

@@ -88,10 +88,7 @@ impl Terminals {
         size: Size,
         show: impl Fn(Vec<u8>) + Send + 'static,
     ) -> Result<u64> {
-        let path = search_path();
-        let file = find(program.command(), &path).ok_or_else(|| {
-            Error::new(ErrorKind::FolderUnavailable, "This agent is not installed here.")
-        })?;
+        let (file, path) = locate(program)?;
         let mut command = CommandBuilder::new(file);
         command.env("PATH", &path);
         if resume {
@@ -212,6 +209,15 @@ impl Terminals {
 pub fn installed() -> Vec<Program> {
     let path = search_path();
     Program::ALL.into_iter().filter(|program| find(program.command(), &path).is_some()).collect()
+}
+
+/// Where a program is, and the folders it may need to find others.
+pub fn locate(program: Program) -> Result<(PathBuf, OsString)> {
+    let path = search_path();
+    let file = find(program.command(), &path).ok_or_else(|| {
+        Error::new(ErrorKind::FolderUnavailable, "This agent is not installed here.")
+    })?;
+    Ok((file, path))
 }
 
 fn find(name: &str, path: &OsString) -> Option<PathBuf> {

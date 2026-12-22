@@ -87,7 +87,7 @@ beforeEach(() => {
       combining: { kind: "clean" },
       worries: [],
     }),
-    agent_status: () => ({ on: false, problem: null }),
+    agent_status: () => ({ on: false, problem: null, connected: [] }),
     can_sign_in_with_browser: () => false,
     who_can_see: () => [{ account: "2", allowed: true }],
     read_identity: () => ({
@@ -540,20 +540,27 @@ test("shows what happened meanwhile, and work that clashes", async () => {
   expect(screen.getByText(/No tests were added or changed/)).toBeVisible();
 });
 
-test("connecting agents is off until the person turns it on", async () => {
-  answers.turn_agents = () => ({ on: true, problem: null });
-  answers.copy_agent_setup = () => null;
+test("an agent is connected with one click, and disconnected with another", async () => {
+  let status = { on: false, problem: null, connected: [] as string[] };
+  answers.agent_status = () => status;
+  answers.connect_agent = () => void (status = { ...status, on: true, connected: ["claudeCode"] });
+  answers.disconnect_agents = () => void (status = { ...status, on: false, connected: [] });
   const user = await openProject();
   await user.click(screen.getByRole("button", { name: "More" }));
   await user.click(screen.getByText(/^Advanced: let AI agents/));
   await user.click(await screen.findByRole("button", { name: "Open the settings" }));
-  const box = await screen.findByRole("checkbox", { name: /Let agents/ });
-  expect(box).not.toBeChecked();
-  expect(screen.queryByText("Connect an agent")).toBeNull();
-  await expect.poll(() => box).toBeEnabled();
-  await user.click(box);
-  await user.click(await screen.findByRole("button", { name: "Copy setup for Claude Code" }));
-  expect(await screen.findByText(/Copied. Inside this app it connects by itself/)).toBeVisible();
+  const connect = await screen.findByRole("button", { name: "Connect Claude Code" });
+  // Nothing is offered for a program that isn't there.
+  expect(screen.queryByRole("button", { name: "Connect Codex" })).toBeNull();
+  expect(calls).not.toContain("connect_agent");
+  await user.click(connect);
+  expect(await screen.findByText(/Connected. If it is already open/)).toBeVisible();
+  const { violations } = await axe.run(document.body, {
+    rules: { "color-contrast": { enabled: false } },
+  });
+  expect(violations.map(({ id }) => id)).toEqual([]);
+  await user.click(screen.getByRole("button", { name: "Disconnect" }));
+  expect(await screen.findByRole("button", { name: "Connect Claude Code" })).toBeVisible();
 });
 
 test("a dangerous action needs a second confirmation", async () => {
