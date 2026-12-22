@@ -26,11 +26,11 @@ checksum next to each download.
 
 ## Where the app keeps its things
 
-Accounts (without tokens), folder labels, the undo list and the practice project are in the app's
+Accounts and AI keys (without the secrets themselves), folder labels, the undo list and the practice project are in the app's
 data folder:
 
 - macOS: `~/Library/Application Support/app.branchboard.desktop`
 - Windows: `%APPDATA%\app.branchboard.desktop`
 - Linux: `~/.local/share/app.branchboard.desktop`
 
-Tokens are in the system keychain. Safety copies are inside each project's own `.git` folder.
+Tokens and AI keys are in the system keychain. Safety copies are inside each project's own `.git` folder.

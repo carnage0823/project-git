@@ -2,6 +2,10 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::sync::Arc;
 
+use std::fs;
+
+use branchboard_storage::MemoryVault;
+
 use super::*;
 
 /// A stand-in for GitHub. Tokens are named after the person they belong to.

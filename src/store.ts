@@ -1,6 +1,16 @@
 import { create } from "zustand";
 import * as api from "./api";
-import type { Account, Action, AppError, GitVersion, Outcome, Overview, Proposal } from "./api";
+import type {
+  About,
+  KeyList,
+  Account,
+  Action,
+  AppError,
+  GitVersion,
+  Outcome,
+  Overview,
+  Proposal,
+} from "./api";
 
 type State = {
   git: GitVersion | null;
@@ -17,6 +27,10 @@ type State = {
   busy: boolean;
   accounts: Account[];
   labels: Record<string, string>;
+  keys: KeyList;
+  managingKeys: boolean;
+  /** Set while the assistant is open. Each new question gets a new number. */
+  asking: { number: number; about: About; question: string } | null;
   /** Whether the list of accounts is open. */
   managingAccounts: boolean;
   /** A folder that could be turned into a project, after it failed to open as one. */
@@ -34,6 +48,11 @@ type State = {
   closeProject: () => void;
   startProject: () => Promise<void>;
   openPractice: () => Promise<void>;
+  loadKeys: () => Promise<void>;
+  manageKeys: (open: boolean) => void;
+  ask: (about: About, question: string) => void;
+  closeAssistant: () => void;
+  reviewSuggestion: (conversation: number) => Promise<void>;
   loadLabels: () => Promise<void>;
   setLabel: (folder: string, label: string) => Promise<void>;
   cloneProject: (address: string, account: string | null) => Promise<void>;
@@ -95,6 +114,9 @@ export const useStore = create<State>()((set, get) => {
     busy: false,
     accounts: [],
     labels: {},
+    keys: { keys: [], chosen: null },
+    managingKeys: false,
+    asking: null,
     managingAccounts: false,
     plainFolder: null,
     snapshots: localStorage.getItem(SNAPSHOTS_OFF) === null,
@@ -146,10 +168,26 @@ export const useStore = create<State>()((set, get) => {
       await get().refresh();
     },
     closeProject: () => {
-      set({ project: null, viewing: null, error: null, outcome: null });
+      set({ project: null, viewing: null, asking: null, error: null, outcome: null });
       void api.stopWatching();
     },
     openPractice: () => attempt(async () => load(await api.openPractice())),
+    loadKeys: async () => {
+      try {
+        set({ keys: await api.listKeys() });
+      } catch (error) {
+        set({ error: api.toAppError(error) });
+      }
+    },
+    manageKeys: (managingKeys) => set({ managingKeys }),
+    ask: (about, question) =>
+      set({ asking: { number: (get().asking?.number ?? 0) + 1, about, question } }),
+    closeAssistant: () => set({ asking: null }),
+    reviewSuggestion: (conversation) =>
+      attempt(async () => {
+        afterApproval = undefined;
+        return { proposal: await api.proposeSuggestion(conversation) };
+      }),
     loadLabels: async () => {
       try {
         set({ labels: await api.listLabels() });

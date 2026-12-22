@@ -26,6 +26,8 @@ pub enum ErrorKind {
     OnlineIsNewer,
     Offline,
     Keychain,
+    /// The AI provider answered with something other than an answer.
+    AiFailed,
 }
 
 /// A failure that can be shown to a person who does not know Git.

@@ -6,6 +6,7 @@ import { useLoad } from "../useLoad";
 import { ago, count, refName, shortId } from "../words";
 import { ChangeList } from "./ChangeList";
 import { CommitGraph, graphWidth, layOut } from "./CommitGraph";
+import { AskButton } from "./AskButton";
 import { Notice } from "./Notice";
 import { Empty } from "./Section";
 
@@ -90,6 +91,9 @@ function Details({ folder, id }: { folder: string; id: string }) {
         {count(value.changes.length, "file")} changed. Full commit ID:{" "}
         <span className="font-mono break-all select-all">{id}</span>
       </p>
+      <AskButton about={{ kind: "commit", id }} question="What did this commit change, and why?">
+        Explain
+      </AskButton>
       <ChangeList folder={folder} source={{ kind: "commit", id }} changes={value.changes} />
     </div>
   );

@@ -7,6 +7,7 @@ import { ChangeLabel } from "../ui/ChangeList";
 import { CodeView } from "../ui/CodeView";
 import { Notice } from "../ui/Notice";
 import { Empty } from "../ui/Section";
+import { AskButton } from "../ui/AskButton";
 import { HideFile } from "./Hidden";
 import { useLoad } from "../useLoad";
 import { ago, count, sizeText } from "../words";
@@ -231,7 +232,12 @@ function Preview({ project, path, close }: PreviewProps) {
           <X aria-hidden className="size-4" />
         </Button>
       </div>
-      <HideFile key={path} project={project} path={path} />
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <HideFile key={path} project={project} path={path} />
+        <AskButton about={{ kind: "files", paths: [path] }} question="What is this file for?">
+          Explain this file
+        </AskButton>
+      </div>
       <div className="overflow-hidden rounded-xl border border-line bg-surface">{content}</div>
     </section>
   );

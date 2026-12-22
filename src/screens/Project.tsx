@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import type { Overview } from "../api";
 import { type Tab, useStore } from "../store";
+import { AssistantPanel } from "./AssistantPanel";
 import { BranchView } from "./BranchView";
 import { Compare } from "./Compare";
 import { CurrentBranch } from "./CurrentBranch";
@@ -27,7 +28,7 @@ const tabs: { tab: Tab; name: string; Icon: typeof House }[] = [
 ];
 
 export function Project({ project }: { project: Overview }) {
-  const { viewing, tab, show } = useStore();
+  const { viewing, tab, show, asking } = useStore();
   // It may have been deleted while it was on screen.
   const branch = project.branches.find((item) => item.fullName === viewing);
 
@@ -35,22 +36,24 @@ export function Project({ project }: { project: Overview }) {
     <div className="flex min-h-0 flex-1">
       <Sidebar project={project} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <nav aria-label="Views" className="flex gap-1 border-b border-line px-6 pt-2">
-          {tabs.map(({ tab: name, name: label, Icon }) => {
-            const selected = tab === name && !branch;
-            return (
-              <button
-                key={name}
-                type="button"
-                aria-current={selected ? "page" : undefined}
-                onClick={() => show(name)}
-                className={`-mb-px flex items-center gap-2 border-b-2 px-3 py-2 text-sm ${selected ? "border-accent font-medium" : "border-transparent text-muted hover:text-ink"}`}
-              >
-                <Icon aria-hidden className="size-4" />
-                {label}
-              </button>
-            );
-          })}
+        <nav aria-label="Views" className="@container border-b border-line px-6 pt-2">
+          <div className="flex gap-1 overflow-x-auto">
+            {tabs.map(({ tab: name, name: label, Icon }) => {
+              const selected = tab === name && !branch;
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  aria-current={selected ? "page" : undefined}
+                  onClick={() => show(name)}
+                  className={`-mb-px flex items-center gap-2 border-b-2 px-3 py-2 text-sm ${selected ? "border-accent font-medium" : "border-transparent text-muted hover:text-ink"}`}
+                >
+                  <Icon aria-hidden className="hidden size-4 @2xl:block" />
+                  {label}
+                </button>
+              );
+            })}
+          </div>
         </nav>
         <div className="min-h-0 flex-1 overflow-y-auto p-8">
           <div className="mx-auto max-w-4xl">
@@ -75,6 +78,7 @@ export function Project({ project }: { project: Overview }) {
           </div>
         </div>
       </div>
+      {asking && <AssistantPanel key={asking.number} project={project} />}
     </div>
   );
 }

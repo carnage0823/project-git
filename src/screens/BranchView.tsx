@@ -1,6 +1,7 @@
 import * as api from "../api";
 import type { Branch, Overview } from "../api";
 import { useStore } from "../store";
+import { AskButton } from "../ui/AskButton";
 import { Button } from "../ui/Button";
 import { CommitList } from "../ui/CommitList";
 import { Notice } from "../ui/Notice";
@@ -59,6 +60,12 @@ ${commit}`,
             Delete
           </Button>
         )}
+        <AskButton
+          about={{ kind: "branch", name: branch.fullName }}
+          question="What does this branch change, compared with the open one? Is there anything I should check before combining them?"
+        >
+          Explain
+        </AskButton>
       </div>
 
       <Section title="Recent commits">

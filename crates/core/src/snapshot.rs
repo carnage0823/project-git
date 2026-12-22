@@ -186,7 +186,8 @@ impl SnapshotKeeper {
 }
 
 /// Whether a file's name suggests that it holds passwords or keys.
-pub(crate) fn is_private(path: &str) -> bool {
+/// Whether a file with this name usually holds passwords or keys.
+pub fn is_private(path: &str) -> bool {
     let name = Path::new(path).file_name().unwrap_or_default().to_string_lossy().to_lowercase();
     let example = [".example", ".sample", ".template"].iter().any(|end| name.ends_with(end));
     !example

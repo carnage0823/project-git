@@ -245,6 +245,50 @@ export const proposeUndo = (folder: string, undoId: number) =>
 export const approveAction = (id: number) => invoke<Outcome>("approve_action", { id });
 export const cancelAction = (id: number) => invoke<void>("cancel_action", { id });
 
+export type Provider = "anthropic" | "openAi" | "gemini";
+
+export type AiKey = { id: string; label: string; provider: Provider; model: string };
+
+export type KeyList = { keys: AiKey[]; chosen: string | null };
+
+export type About =
+  | { kind: "project" }
+  | { kind: "changes"; paths: string[] }
+  | { kind: "commit"; id: string }
+  | { kind: "clash"; path: string }
+  | { kind: "files"; paths: string[] }
+  | { kind: "branch"; name: string };
+
+/** Exactly what will be sent to the AI provider. */
+export type Draft = {
+  id: number;
+  key: AiKey;
+  parts: { name: string; text: string; hidden: number; shortened: boolean }[];
+  leftOut: string[];
+  question: string;
+};
+
+export type Reply = { text: string; sources: string[]; hasAction: boolean };
+
+export const listKeys = () => invoke<KeyList>("list_keys");
+export const addKey = (label: string, provider: Provider | null, secret: string) =>
+  invoke<AiKey>("add_key", { label, provider, secret });
+export const updateKey = (id: string, label: string, model: string) =>
+  invoke<void>("update_key", { id, label, model });
+export const chooseKey = (id: string) => invoke<void>("choose_key", { id });
+export const removeKey = (id: string) => invoke<void>("remove_key", { id });
+export const listModels = (id: string) => invoke<string[]>("list_models", { id });
+
+/** Prepares a question and returns what would be sent. Sends nothing yet. */
+export const startQuestion = (folder: string, about: About, question: string) =>
+  invoke<Draft>("start_question", { folder, about, question });
+export const sendQuestion = (id: number) => invoke<Reply>("send_question", { id });
+export const followUp = (id: number, question: string) =>
+  invoke<Reply>("follow_up", { id, question });
+export const endConversation = (id: number) => invoke<void>("end_conversation", { id });
+/** Turns the assistant's latest suggestion into a preview to approve. */
+export const proposeSuggestion = (id: number) => invoke<Proposal>("propose_suggestion", { id });
+
 export const openPractice = () => invoke<string>("open_practice");
 /** Labels by working folder. */
 export const listLabels = () => invoke<Record<string, string>>("list_labels");

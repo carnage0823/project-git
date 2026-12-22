@@ -3,8 +3,6 @@ use std::sync::{Mutex, PoisonError};
 
 use branchboard_core::{Error, ErrorKind, Result};
 
-const SERVICE: &str = "app.branchboard.desktop.github";
-
 /// Somewhere safe for tokens.
 pub trait Vault: Send + Sync {
     fn save(&self, id: &str, token: &str) -> Result<()>;
@@ -15,30 +13,39 @@ pub trait Vault: Send + Sync {
 
 /// macOS Keychain, Windows Credential Manager or Linux Secret Service. If it is not
 /// available, signing in fails: tokens are never kept anywhere less safe.
-pub struct Keychain;
+pub struct Keychain {
+    service: String,
+}
+
+impl Keychain {
+    /// Entries with different purposes don't mix.
+    pub fn new(purpose: &str) -> Self {
+        Self { service: format!("app.branchboard.desktop.{purpose}") }
+    }
+
+    fn entry(&self, id: &str) -> Result<keyring::Entry> {
+        keyring::Entry::new(&self.service, id).map_err(failed)
+    }
+}
 
 impl Vault for Keychain {
     fn save(&self, id: &str, token: &str) -> Result<()> {
-        entry(id)?.set_password(token).map_err(failed)
+        self.entry(id)?.set_password(token).map_err(failed)
     }
 
     fn read(&self, id: &str) -> Result<String> {
-        match entry(id)?.get_password() {
+        match self.entry(id)?.get_password() {
             Err(keyring::Error::NoEntry) => Err(missing()),
             other => other.map_err(failed),
         }
     }
 
     fn delete(&self, id: &str) -> Result<()> {
-        match entry(id)?.delete_credential() {
+        match self.entry(id)?.delete_credential() {
             Err(keyring::Error::NoEntry) => Ok(()),
             other => other.map_err(failed),
         }
     }
-}
-
-fn entry(id: &str) -> Result<keyring::Entry> {
-    keyring::Entry::new(SERVICE, id).map_err(failed)
 }
 
 fn failed(error: keyring::Error) -> Error {
@@ -54,7 +61,10 @@ fn failed(error: keyring::Error) -> Error {
 }
 
 fn missing() -> Error {
-    Error::new(ErrorKind::SignedOut, "This account needs to sign in again.")
+    Error::new(
+        ErrorKind::SignedOut,
+        "The saved sign-in is missing from the keychain. Add it again.",
+    )
 }
 
 /// Forgets everything when the app closes. For tests.

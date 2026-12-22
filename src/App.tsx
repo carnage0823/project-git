@@ -1,8 +1,9 @@
-import { Moon, RefreshCw, Sun, UserRound } from "lucide-react";
+import { Moon, RefreshCw, Sparkles, Sun, UserRound } from "lucide-react";
 import { useEffect } from "react";
 import { onProjectChanged, onSnapshotFailed } from "./api";
 import { APP_NAME } from "./brand";
 import { AccountsWindow } from "./screens/AccountsWindow";
+import { KeysWindow } from "./screens/KeysWindow";
 import { Project } from "./screens/Project";
 import { Welcome } from "./screens/Welcome";
 import { useStore } from "./store";
@@ -23,6 +24,11 @@ export function App() {
     sync,
     loadAccounts,
     loadLabels,
+    loadKeys,
+    managingKeys,
+    asking,
+    ask,
+    closeAssistant,
     managingAccounts,
     manageAccounts,
     closeProject,
@@ -35,7 +41,8 @@ export function App() {
     void checkGit();
     void loadAccounts();
     void loadLabels();
-  }, [checkGit, loadAccounts, loadLabels]);
+    void loadKeys();
+  }, [checkGit, loadAccounts, loadLabels, loadKeys]);
 
   useEffect(() => {
     const listening = onProjectChanged(() => void sync());
@@ -60,6 +67,16 @@ export function App() {
               <RefreshCw aria-hidden className="size-4" />
             </Button>
           </>
+        )}
+        {project && (
+          <Button
+            look="quiet"
+            aria-expanded={asking !== null}
+            onClick={() => (asking ? closeAssistant() : ask({ kind: "project" }, ""))}
+          >
+            <Sparkles aria-hidden className="size-4" />
+            Assistant
+          </Button>
         )}
         <Button look="quiet" onClick={() => manageAccounts(true)} aria-label="GitHub accounts">
           <UserRound aria-hidden className="size-4" />
@@ -104,6 +121,7 @@ export function App() {
       </main>
 
       {managingAccounts && <AccountsWindow />}
+      {managingKeys && <KeysWindow />}
       <ActionReview />
     </div>
   );

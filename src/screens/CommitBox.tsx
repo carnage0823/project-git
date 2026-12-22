@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import type { Overview } from "../api";
 import { useStore } from "../store";
+import { AskButton } from "../ui/AskButton";
 import { Button } from "../ui/Button";
 import { ChangeList } from "../ui/ChangeList";
 import { Empty, Section } from "../ui/Section";
@@ -89,6 +90,12 @@ export function CommitBox({ project }: { project: Overview }) {
                 <p className="text-sm text-muted">
                   A commit is a saved point in the project's history.
                 </p>
+                <AskButton
+                  about={{ kind: "changes", paths: chosen }}
+                  question="Suggest a commit for these changes, with a clear message."
+                >
+                  Suggest a message
+                </AskButton>
                 <Button
                   look="primary"
                   type="submit"

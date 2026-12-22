@@ -21,6 +21,7 @@ account, and is free and open source. The name is provisional.
 - Downloading an online project, and starting to use Git in a plain folder
 - Your own labels for working folders, such as Claude, Codex or Human
 - A practice project to try everything on
+- An optional AI assistant with your own Anthropic, OpenAI or Gemini key. You see what is sent, and it can only suggest
 - Light and dark themes
 
 Everything else in the [roadmap](docs/roadmap.md) is still to be built.
@@ -62,6 +63,7 @@ for what people see when they open an app that isn't signed.
 ## Learn more
 
 - [Architecture](docs/architecture.md)
+- [The AI assistant](docs/ai-assistant.md)
 - [Privacy and safety](docs/privacy-and-safety.md)
 - [Installing](docs/installing.md)
 - [Roadmap](docs/roadmap.md)

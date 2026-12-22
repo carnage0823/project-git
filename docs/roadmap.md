@@ -21,7 +21,7 @@
 - Settings apply to that project only. Existing global Git settings and saved logins are left alone.
 - Handles both HTTPS and SSH projects; SSH needs the right key for each account. GitHub first, GitLab and Bitbucket later.
 
-## Release 2: AI inside the app
+## Release 2: AI inside the app *(Done, tested only against stand-ins for the providers)*
 - Chat with sources, a preview of what will be sent, and secret redaction. It can propose actions, but only the user can approve them.
 - One provider first to prove the design, then the other two of OpenAI, Anthropic and Gemini.
 - Paste a key to switch provider; several named keys with a default. Never switch provider without asking. Keys live in the system keychain.

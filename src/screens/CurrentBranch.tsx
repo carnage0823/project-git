@@ -2,6 +2,7 @@ import { CloudDownload, CloudUpload, Download, FolderOpen } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import type { Overview } from "../api";
 import { useStore } from "../store";
+import { AskButton } from "../ui/AskButton";
 import { Button } from "../ui/Button";
 import { CommitList } from "../ui/CommitList";
 import { Field } from "../ui/Field";
@@ -57,6 +58,12 @@ export function CurrentBranch({ project }: { project: Overview }) {
           <FolderOpen aria-hidden className="size-4" />
           Show folder
         </Button>
+        <AskButton
+          about={{ kind: "project" }}
+          question="Where does this project stand, and what should I do next?"
+        >
+          What next?
+        </AskButton>
       </div>
 
       <div className="mt-4 space-y-2 empty:hidden">

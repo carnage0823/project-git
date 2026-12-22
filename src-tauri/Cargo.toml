@@ -15,7 +15,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+branchboard-ai = { path = "../crates/ai" }
 branchboard-core = { path = "../crates/core" }
+branchboard-storage = { path = "../crates/storage" }
 tauri = { version = "2", features = [] }
 branchboard-github = { path = "../crates/github" }
 tauri-plugin-dialog = "2"

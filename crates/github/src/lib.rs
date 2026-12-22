@@ -1,19 +1,17 @@
 //! GitHub accounts. Details are kept in a file; tokens only ever in the system keychain.
 
 mod api;
-mod vault;
 
-use std::fs;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 use branchboard_core::account::{Access, Account, Accounts};
 use branchboard_core::{Error, ErrorKind, Result};
+use branchboard_storage::{Vault, read_or_default, write};
 use serde::{Deserialize, Serialize};
 
 pub use api::{GitHub, SignIn, SignInProgress};
-pub use vault::{Keychain, MemoryVault, Vault};
 
 /// What the person can change about an account.
 #[derive(Debug, Clone, Deserialize)]
@@ -44,19 +42,7 @@ pub struct AccountStore {
 
 impl AccountStore {
     pub fn open(file: PathBuf, vault: Box<dyn Vault>, github: GitHub) -> Result<Self> {
-        let accounts = match fs::read(&file) {
-            Ok(bytes) => match serde_json::from_slice(&bytes) {
-                Ok(accounts) => accounts,
-                // Signing in again restores everything, so don't let this block the app.
-                Err(_) => {
-                    fs::rename(&file, file.with_extension("damaged"))
-                        .map_err(|error| unreadable(&error))?;
-                    vec![]
-                }
-            },
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => vec![],
-            Err(error) => return Err(unreadable(&error)),
-        };
+        let accounts = read_or_default(&file)?;
         Ok(Self { file, accounts: Mutex::new(accounts), vault, github })
     }
 
@@ -147,18 +133,7 @@ impl AccountStore {
     }
 
     fn save(&self, accounts: &[Account]) -> Result<()> {
-        let write = || {
-            if let Some(folder) = self.file.parent() {
-                fs::create_dir_all(folder)?;
-            }
-            let partial = self.file.with_extension("partial");
-            fs::write(&partial, serde_json::to_vec_pretty(accounts)?)?;
-            fs::rename(partial, &self.file)
-        };
-        write().map_err(|error| {
-            Error::new(ErrorKind::NotWritable, "The list of accounts could not be saved.")
-                .with_detail(&error.to_string())
-        })
+        write(&self.file, &accounts)
     }
 }
 
@@ -198,11 +173,6 @@ fn github_project(address: &str) -> Option<String> {
 
 fn signed_out() -> Error {
     Error::new(ErrorKind::SignedOut, "This account is not signed in on this computer.")
-}
-
-fn unreadable(error: &dyn std::error::Error) -> Error {
-    Error::new(ErrorKind::NotWritable, "The list of accounts could not be read.")
-        .with_detail(&error.to_string())
 }
 
 #[cfg(test)]

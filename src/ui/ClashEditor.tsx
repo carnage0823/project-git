@@ -4,6 +4,7 @@ import type { Keep } from "../api";
 import { type Choice, joinClashes, splitClashes } from "../clash";
 import { useStore } from "../store";
 import { useLoad } from "../useLoad";
+import { AskButton } from "./AskButton";
 import { Button } from "./Button";
 import { Notice } from "./Notice";
 import { Empty } from "./Section";
@@ -40,6 +41,14 @@ export function ClashEditor({ folder, path }: { folder: string; path: string }) 
           <Button look="quiet" onClick={() => setDraft(result ?? value.current)}>
             Edit the text myself
           </Button>
+        )}
+        {!value.binary && (
+          <AskButton
+            about={{ kind: "clash", path }}
+            question="What did each side change here, and how could both be kept?"
+          >
+            Explain
+          </AskButton>
         )}
       </div>
 

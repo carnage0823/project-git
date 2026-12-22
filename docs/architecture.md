@@ -5,7 +5,9 @@
 | `src/` | The interface, in React. Decides nothing about Git. |
 | `src-tauri/` | The desktop shell. Passes requests to the core. |
 | `crates/core/` | All Git logic and every safety rule. |
-| `crates/github/` | GitHub accounts, and tokens in the system keychain. |
+| `crates/ai/` | The assistant: providers, and what may be sent to them. |
+| `crates/github/` | GitHub accounts. |
+| `crates/storage/` | Secrets in the system keychain, and small settings in files. |
 | `crates/testkit/` | Throwaway repositories in awkward states, for tests. |
 
 `src/api.ts` is the only interface file that talks to Rust. Its types mirror those in the core.
@@ -22,7 +24,7 @@ Every change takes the same path (`crates/core/src/action/`), whoever asks for i
 5. **Carry out.** One action at a time per repository, across all its working folders.
 6. **Undo**, where possible. This is itself previewed and approved.
 
-The AI assistant and outside agents will be able to propose, but never to approve.
+The AI assistant and outside agents can propose, but never approve.
 
 To add an action: add it to `Action`, then write a function that returns its `Plan`. Planning must
 not change anything, and must describe everything that matters in the preview, because step 3
@@ -56,6 +58,16 @@ When Git needs a login, it gets the token through an environment variable, only 
 `https://github.com`, and only for that one command. The system's saved logins are ignored for that
 command, so that Git can't quietly use another account. If the keychain is not available, signing in
 fails: tokens are never kept anywhere less safe.
+
+## The assistant
+
+`Assistant::start` gathers the context and returns it as a draft; `send` sends that same draft. The
+window can't add anything in between. Every provider is asked for JSON of one fixed shape, which can
+name at most one action from a short list. The core turns it into an `Action` proposed by
+`Requester::Assistant`. Models get no tools, so they can't fetch more by themselves.
+
+Claude is reached through Anthropic's Rust SDK, OpenAI through its Responses API, and Gemini through
+its Interactions API. To add a provider, extend `crates/ai/src/provider.rs`.
 
 ## Main choices
 

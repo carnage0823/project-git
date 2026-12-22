@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
+use branchboard_ai::{About, Assistant, Draft, Endpoints, Key, KeyList, KeyStore, Provider, Reply};
 use branchboard_core::account::{self, Account, Accounts, Identity};
 use branchboard_core::action::{Action, ActionDesk, Done, Outcome, Proposal, Requester};
 use branchboard_core::clash::Clash;
@@ -15,7 +16,8 @@ use branchboard_core::ignore::{Reason, Rule, Suggestion};
 use branchboard_core::overview::{Commit, FileChange, Overview};
 use branchboard_core::snapshot::{Snapshot, SnapshotKeeper};
 use branchboard_core::{Error, ErrorKind, Git, GitVersion, ProjectWatcher, Repository, Result};
-use branchboard_github::{AccountStore, CanSee, Details, GitHub, Keychain, SignIn, SignInProgress};
+use branchboard_github::{AccountStore, CanSee, Details, GitHub, SignIn, SignInProgress};
+use branchboard_storage::Keychain;
 use labels::{LabelMap, Labels};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Builder, Emitter, Manager, Runtime, State};
@@ -207,6 +209,75 @@ fn set_label(labels: State<'_, Labels>, folder: PathBuf, label: &str) -> Result<
     labels.set(folder, label)
 }
 
+type Keys<'a> = State<'a, Arc<KeyStore>>;
+
+#[tauri::command(async)]
+fn list_keys(keys: Keys<'_>) -> KeyList {
+    keys.list()
+}
+
+#[tauri::command(async)]
+fn add_key(keys: Keys<'_>, label: &str, provider: Option<Provider>, secret: &str) -> Result<Key> {
+    keys.add(label, provider, secret)
+}
+
+#[tauri::command(async)]
+fn update_key(keys: Keys<'_>, id: &str, label: &str, model: &str) -> Result<()> {
+    keys.update(id, label, model)
+}
+
+#[tauri::command(async)]
+fn choose_key(keys: Keys<'_>, id: &str) -> Result<()> {
+    keys.choose(id)
+}
+
+#[tauri::command(async)]
+fn remove_key(keys: Keys<'_>, id: &str) -> Result<()> {
+    keys.remove(id)
+}
+
+#[tauri::command(async)]
+fn list_models(keys: Keys<'_>, id: &str) -> Result<Vec<String>> {
+    keys.models(id)
+}
+
+/// Prepares a question. Nothing is sent before `send_question`.
+#[tauri::command(async)]
+fn start_question(
+    assistant: State<'_, Assistant>,
+    folder: &Path,
+    about: About,
+    question: &str,
+) -> Result<Draft> {
+    assistant.start(&open(folder)?, &about, question)
+}
+
+#[tauri::command(async)]
+fn send_question(assistant: State<'_, Assistant>, id: u64) -> Result<Reply> {
+    assistant.send(id)
+}
+
+#[tauri::command(async)]
+fn follow_up(assistant: State<'_, Assistant>, id: u64, question: &str) -> Result<Reply> {
+    assistant.follow_up(id, question)
+}
+
+#[tauri::command(async)]
+fn end_conversation(assistant: State<'_, Assistant>, id: u64) {
+    assistant.end(id);
+}
+
+/// Shows the assistant's suggestion as a preview. Only the person's click can approve it.
+#[tauri::command(async)]
+fn propose_suggestion(
+    assistant: State<'_, Assistant>,
+    desk: State<'_, ActionDesk>,
+    id: u64,
+) -> Result<Proposal> {
+    let (folder, action) = assistant.suggestion(id)?;
+    desk.propose(open(&folder)?, Requester::Assistant, action)
+}
+
 type Store<'a> = State<'a, Arc<AccountStore>>;
 
 #[tauri::command(async)]
@@ -364,6 +435,17 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             propose_undo,
             approve_action,
             cancel_action,
+            list_keys,
+            add_key,
+            update_key,
+            choose_key,
+            remove_key,
+            list_models,
+            start_question,
+            send_question,
+            follow_up,
+            end_conversation,
+            propose_suggestion,
             open_practice,
             list_labels,
             set_label,
@@ -396,10 +478,16 @@ pub fn run() {
             let folder = app.path().app_data_dir()?;
             let github = GitHub::new(GITHUB_CLIENT_ID);
             let file = folder.join("accounts.json");
-            let accounts = Arc::new(AccountStore::open(file, Box::new(Keychain), github)?);
+            let accounts =
+                Arc::new(AccountStore::open(file, Box::new(Keychain::new("github")), github)?);
             let desk = ActionDesk::with_log(folder.join("done.json"));
             app.manage(desk.with_accounts(accounts.clone()));
             app.manage(accounts);
+            let vault = Box::new(Keychain::new("ai"));
+            let keys = KeyStore::open(folder.join("keys.json"), vault, Endpoints::default())?;
+            let keys = Arc::new(keys);
+            app.manage(Assistant::new(keys.clone()));
+            app.manage(keys);
             app.manage(Labels::open(folder.join("labels.json")));
             Ok(())
         })

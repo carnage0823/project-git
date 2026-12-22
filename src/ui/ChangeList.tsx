@@ -13,6 +13,7 @@ import type { ChangeKind, DiffSource, FileChange } from "../api";
 import { useStore } from "../store";
 import { useLoad } from "../useLoad";
 import { changeText, count } from "../words";
+import { AskButton } from "./AskButton";
 import { Button } from "./Button";
 import { ClashEditor } from "./ClashEditor";
 import { DiffView } from "./DiffView";
@@ -115,11 +116,21 @@ function ChangeRow({ folder, source, change, action, select }: RowProps) {
       </div>
       {open && (
         <>
-          {action && !action.hide?.(change) && (
-            <div className="px-4 pb-2">
-              <Button onClick={() => action.run(change.path)} disabled={busy}>
-                {action.name}
-              </Button>
+          {(action || source.kind === "uncommitted") && change.kind !== "conflicted" && (
+            <div className="flex flex-wrap gap-2 px-4 pb-2 empty:hidden">
+              {action && !action.hide?.(change) && (
+                <Button onClick={() => action.run(change.path)} disabled={busy}>
+                  {action.name}
+                </Button>
+              )}
+              {source.kind === "uncommitted" && (
+                <AskButton
+                  about={{ kind: "changes", paths: [change.path] }}
+                  question="Explain this change."
+                >
+                  Explain
+                </AskButton>
+              )}
             </div>
           )}
           {change.kind === "conflicted" ? (

@@ -73,6 +73,7 @@ beforeEach(() => {
     "plugin:event|listen": () => 1,
     list_accounts: () => [work],
     list_labels: () => ({}),
+    list_keys: () => ({ keys: [], chosen: null }),
     can_sign_in_with_browser: () => false,
     who_can_see: () => [{ account: "2", allowed: true }],
     read_identity: () => ({
@@ -367,6 +368,34 @@ test("every tab can be used with a screen reader", async () => {
     });
     expect(violations.map(({ id }) => `${tab}: ${id}`)).toEqual([]);
   }
+});
+
+test("the assistant shows what it will send, and its suggestion still needs approval", async () => {
+  const key = { id: "k", label: "Work", provider: "anthropic", model: "claude-opus-5-6" };
+  Object.assign(answers, {
+    list_keys: () => ({ keys: [key], chosen: "k" }),
+    start_question: () => ({
+      id: 1,
+      key,
+      parts: [{ name: "cart.js", text: "key = [hidden secret]", hidden: 1, shortened: false }],
+      leftOut: [".env"],
+      question: "Suggest a commit",
+    }),
+    send_question: () => ({ text: "You fixed totals.", sources: ["cart.js"], hasAction: true }),
+    propose_suggestion: () => ({ ...proposal, requester: { kind: "assistant" } }),
+  });
+  const user = await openProject();
+  await user.click(await screen.findByRole("button", { name: "Suggest a message" }));
+  const sent = await screen.findByRole("region", { name: "What will be sent" });
+  expect(sent).toHaveTextContent("Anthropic");
+  expect(sent).toHaveTextContent("Left out: .env");
+  expect(sent).toHaveTextContent("1 likely password or key replaced");
+  expect(calls).not.toContain("send_question");
+
+  await user.click(screen.getByRole("button", { name: "Send" }));
+  await user.click(await screen.findByRole("button", { name: "Look at the suggested step" }));
+  expect(await screen.findByRole("dialog")).toHaveTextContent("The AI assistant suggested this.");
+  expect(calls).not.toContain("approve_action");
 });
 
 test("describes rules in plain words", () => {

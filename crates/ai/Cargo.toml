@@ -1,0 +1,23 @@
+[package]
+name = "branchboard-ai"
+description = "The built-in assistant: AI providers, keys, and what may be sent to them."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+anthropic = "0.4.0"
+branchboard-core = { path = "../core" }
+branchboard-storage = { path = "../storage" }
+serde.workspace = true
+serde_json.workspace = true
+tokio = { version = "1.55.0", features = ["rt", "time", "net"] }
+ureq = { version = "3", features = ["json"] }
+
+[dev-dependencies]
+branchboard-testkit = { path = "../testkit" }
+tempfile.workspace = true
