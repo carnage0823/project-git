@@ -11,6 +11,7 @@
     "test": "vitest run",
     "typecheck": "tsc",
     "app": "tauri dev",
+    "credits": "node scripts/credits.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

@@ -3,7 +3,7 @@
 See, understand and control a Git project without the terminal. Runs on your computer, needs no
 account, and is free and open source. The name is provisional.
 
-**Status: early development.** It is not ready for real use yet.
+**Status: early.** Expect rough edges, and keep a backup of work that matters.
 
 ## What works today
 
@@ -30,18 +30,34 @@ account, and is free and open source. The name is provisional.
 
 Everything else in the [roadmap](docs/roadmap.md) is still to be built.
 
-## Run it
+## Get it
 
-You need [Git](https://git-scm.com/downloads) 2.38 or newer, [Node.js](https://nodejs.org) 22.12 or
-newer, [Rust](https://rustup.rs), and
-[Tauri's requirements](https://tauri.app/start/prerequisites/) for your system.
+There is no ready-made download yet. You build the app on your own computer, which takes a few
+minutes the first time. So far it has only been built and used on a Mac with an Apple chip. Windows
+and Linux are set up but untested.
 
-```sh
-npm install
-npm run app
-```
+1. Install [Git](https://git-scm.com/downloads) 2.38 or newer, [Node.js](https://nodejs.org) 22.12 or
+   newer, [Rust](https://rustup.rs), and
+   [Tauri's requirements](https://tauri.app/start/prerequisites/) for your system.
+2. Copy the project and build it:
 
-If `cargo` is not found, open a new terminal, or run `. "$HOME/.cargo/env"` first.
+   ```sh
+   git clone https://github.com/carnage0823/project-git.git
+   cd project-git
+   npm ci
+   npm run tauri build
+   ```
+
+3. Open the installer from `target/release/bundle`. On a Mac it is in the `dmg` folder: drag
+   Branchboard into Applications.
+
+If `cargo` is not found, open a new terminal, or run `. "$HOME/.cargo/env"` first. To update, run
+`git pull` and build again. A Mac then asks once more whether the app may use its saved logins,
+because it sees each build as a new app: choose **Always Allow**.
+
+## Work on it
+
+`npm run app` starts a version that rebuilds itself whenever the code changes.
 
 ## Check it
 
@@ -59,11 +75,6 @@ People sign in with a token, which works without any setup. To offer signing in 
 browser too, register an OAuth app on GitHub with the device flow turned on, and set its client ID
 when building: `BRANCHBOARD_GITHUB_CLIENT_ID=… npm run tauri build`. The ID is not a secret.
 
-## Make an installer
-
-`npm run tauri build` makes an installer for the system you are on. See [Installing](docs/installing.md)
-for what people see when they open an app that isn't signed.
-
 ## Learn more
 
 - [Architecture](docs/architecture.md)
@@ -76,4 +87,4 @@ for what people see when they open an app that isn't signed.
 
 ## Licence
 
-[Apache-2.0](LICENSE)
+[Apache-2.0](LICENSE). The free software it is built on is listed in the [credits](CREDITS.md).

@@ -6,8 +6,7 @@
 | Windows | `.exe`, `.msi` | Set up, but never built or tried yet |
 | Linux | `.deb`, `.rpm`, `.AppImage` | Set up, but never built or tried yet |
 
-`.github/workflows/release.yml` builds all three. It has not run, because the project isn't on
-GitHub yet. An installer made on a Mac fits that Mac's processor only.
+`.github/workflows/release.yml` builds all three. It has not run yet. An installer made on a Mac fits that Mac's processor only.
 
 You also need [Git](https://git-scm.com/downloads) 2.38 or newer. The app says so if it is missing.
 

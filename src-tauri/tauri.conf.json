@@ -20,6 +20,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "resources": { "../CREDITS.md": "CREDITS.md", "../LICENSE": "LICENSE" },
     "macOS": { "signingIdentity": "-" },
     "icon": [
       "icons/32x32.png",
