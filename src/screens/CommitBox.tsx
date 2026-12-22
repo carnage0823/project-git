@@ -83,7 +83,7 @@ export function CommitBox({ project }: { project: Overview }) {
                 rows={2}
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
-                placeholder="Fix the total in the cart"
+                placeholder="Describe it in a few words"
                 className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm placeholder:text-muted"
               />
               <div className="flex flex-wrap items-center justify-between gap-3">
