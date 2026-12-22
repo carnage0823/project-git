@@ -8,9 +8,7 @@ pub(super) fn plan_create(
 ) -> Result<Plan> {
     check_name(repository, name)?;
     if repository.resolve_commit(&full_name(name))?.is_some() {
-        return Err(invalid(format!(
-            "There is already a branch called “{name}”."
-        )));
+        return Err(invalid(format!("There is already a branch called “{name}”.")));
     }
 
     let start = match start_at {
@@ -53,10 +51,7 @@ pub(super) fn plan_create(
         steps: vec![Step::git(&["branch", "--no-track", name, &commit])],
         changes_files: false,
         done: format!("Created the branch “{name}”."),
-        undo: Some(Undo::CreateBranch {
-            name: name.to_owned(),
-            commit,
-        }),
+        undo: Some(Undo::CreateBranch { name: name.to_owned(), commit }),
     }
     .ready())
 }
@@ -102,17 +97,9 @@ pub(super) fn plan_switch(repository: &Repository, name: &str) -> Result<Plan> {
     check_name(repository, name)?;
     let commit = repository
         .resolve_commit(&full_name(name))?
-        .ok_or_else(|| {
-            invalid(format!(
-                "There is no branch called “{name}” on this computer."
-            ))
-        })?;
+        .ok_or_else(|| invalid(format!("There is no branch called “{name}” on this computer.")))?;
     let head = repository.head()?;
-    if head
-        == (Head::Branch {
-            name: name.to_owned(),
-        })
-    {
+    if head == (Head::Branch { name: name.to_owned() }) {
         return Err(invalid(format!("You are already on “{name}”.")));
     }
     if repository.unfinished()?.is_some() {
@@ -136,15 +123,8 @@ pub(super) fn plan_switch(repository: &Repository, name: &str) -> Result<Plan> {
         Head::Branch { name } => Some(Undo::SwitchBranch { previous: name }),
         Head::NoCommitsYet { .. } => None,
         Head::Detached { commit } => {
-            let args = [
-                "rev-list",
-                "--count",
-                &commit,
-                "--not",
-                "--branches",
-                "--remotes",
-                "--tags",
-            ];
+            let args =
+                ["rev-list", "--count", &commit, "--not", "--branches", "--remotes", "--tags"];
             if repository.ask(&args)? != "0" {
                 return Err(invalid(
                     "There are commits here that aren't on any branch and would be hard to find again. Create a branch first to keep them.",
@@ -172,12 +152,7 @@ pub(super) fn plan_switch(repository: &Repository, name: &str) -> Result<Plan> {
             git_commands: vec![],
         },
         // Without the last option, Git may replace ignored files without asking.
-        steps: vec![Step::git(&[
-            "switch",
-            "--no-guess",
-            "--no-overwrite-ignore",
-            name,
-        ])],
+        steps: vec![Step::git(&["switch", "--no-guess", "--no-overwrite-ignore", name])],
         changes_files: true,
         done: format!("You are now on “{name}”."),
         undo,

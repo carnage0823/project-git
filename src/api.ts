@@ -111,7 +111,32 @@ export type Action =
   | { type: "createBranch"; name: string; startAt?: string }
   | { type: "switchBranch"; name: string }
   | { type: "discard"; paths: string[] }
-  | { type: "restoreSnapshot"; id: string; paths?: string[] };
+  | { type: "restoreSnapshot"; id: string; paths?: string[] }
+  | { type: "useAccount"; id: string | null }
+  | { type: "setIdentity"; name: string; email: string }
+  | { type: "connect"; address: string };
+
+export type Account = {
+  id: string;
+  label: string;
+  login: string;
+  name: string;
+  email: string;
+  sshKey: string | null;
+};
+
+export type AccountDetails = Pick<Account, "label" | "name" | "email" | "sshKey">;
+
+export type Identity = {
+  name: string | null;
+  email: string | null;
+  account: string | null;
+  address: string | null;
+};
+
+export type CanSee = { account: string; allowed: boolean | null };
+
+export type Page = "getGit" | "tokens" | "signIn";
 
 export type Snapshot = { id: string; time: number; reason: string; branch: string };
 
@@ -141,9 +166,11 @@ export type Outcome = { message: string; undoId: number | null };
 export type AppError = { kind: string; message: string; detail: string | null };
 
 export const checkGit = () => invoke<GitVersion>("check_git");
+type OverviewFromRust = Omit<Overview, "readAt">;
+
 let reads = 0;
 export const readProject = async (folder: string): Promise<Overview> => ({
-  ...(await invoke<Omit<Overview, "readAt">>("read_project", { folder })),
+  ...(await invoke<OverviewFromRust>("read_project", { folder })),
   readAt: ++reads,
 });
 export const readCommits = (folder: string, name: string) =>
@@ -177,8 +204,29 @@ export const proposeUndo = (folder: string, undoId: number) =>
 export const approveAction = (id: number) => invoke<Outcome>("approve_action", { id });
 export const cancelAction = (id: number) => invoke<void>("cancel_action", { id });
 
+export const readIdentity = (folder: string) => invoke<Identity>("read_identity", { folder });
+export const checkOnline = (folder: string) => invoke<void>("check_online", { folder });
+export const cloneProject = (address: string, parent: string, account: string | null) =>
+  invoke<string>("clone_project", { address, parent, account });
+export const startProject = (folder: string) => invoke<void>("start_project", { folder });
+
+export const listAccounts = () => invoke<Account[]>("list_accounts");
+export const addAccount = (label: string, token: string) =>
+  invoke<Account>("add_account", { label, token });
+export const updateAccount = (id: string, details: AccountDetails) =>
+  invoke<void>("update_account", { id, details });
+export const removeAccount = (id: string) => invoke<void>("remove_account", { id });
+export const whoCanSee = (address: string) => invoke<CanSee[]>("who_can_see", { address });
+export const canSignInWithBrowser = () => invoke<boolean>("can_sign_in_with_browser");
+export const startSignIn = () => invoke<{ code: string; seconds: number }>("start_sign_in");
+export const checkSignIn = (label: string) => invoke<Account | null>("check_sign_in", { label });
+
+export const openPage = (page: Page) => invoke<void>("open_page", { page });
+export const showFolder = (folder: string) => invoke<void>("show_folder", { folder });
+
 /** Shows the system's folder picker. Returns null if the person closes it. */
-export const chooseFolder = () => open({ directory: true, title: "Open a project" });
+export const chooseFolder = (title: string) => open({ directory: true, title });
+export const chooseFile = (title: string) => open({ title });
 
 /** Failures from Rust arrive as an `AppError`; anything else is a fault in the app itself. */
 export function toAppError(error: unknown): AppError {

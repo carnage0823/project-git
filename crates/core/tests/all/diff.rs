@@ -9,9 +9,7 @@ fn open(repo: &TestRepo) -> Repository {
 
 /// Every line as `-text`, `+text` or ` text`.
 fn lines(diff: FileDiff) -> Vec<String> {
-    let FileDiff::Text { parts, .. } = diff else {
-        panic!("not text")
-    };
+    let FileDiff::Text { parts, .. } = diff else { panic!("not text") };
     let lines = parts.into_iter().flat_map(|part| part.lines);
     lines
         .map(|line| {
@@ -34,14 +32,8 @@ fn shows_uncommitted_edits_of_every_kind() {
         let change = changes.iter().find(|change| change.path == path).unwrap();
         lines(project.file_diff(&DiffSource::Uncommitted, change).unwrap())
     };
-    assert_eq!(
-        shown("staged.txt"),
-        ["-original contents of staged.txt", "+changed"]
-    );
-    assert_eq!(
-        shown("unstaged.txt"),
-        ["-original contents of unstaged.txt", "+changed"]
-    );
+    assert_eq!(shown("staged.txt"), ["-original contents of staged.txt", "+changed"]);
+    assert_eq!(shown("unstaged.txt"), ["-original contents of unstaged.txt", "+changed"]);
     assert_eq!(shown("deleted.txt"), ["-original contents of deleted.txt"]);
     assert_eq!(shown("untracked.txt"), ["+new"]);
     assert!(shown("renamed-new.txt").is_empty());
@@ -56,9 +48,7 @@ fn handles_unusual_names_and_projects_without_commits() {
     for repo in [repo, empty] {
         let project = open(&repo);
         for change in project.changes().unwrap() {
-            let diff = project
-                .file_diff(&DiffSource::Uncommitted, &change)
-                .unwrap();
+            let diff = project.file_diff(&DiffSource::Uncommitted, &change).unwrap();
             assert_eq!(lines(diff).len(), 1, "{}", change.path);
         }
     }
@@ -75,11 +65,7 @@ fn numbers_lines_and_keeps_text_that_looks_like_a_header() {
     else {
         panic!("not text")
     };
-    let found: Vec<_> = parts[0]
-        .lines
-        .iter()
-        .map(|l| (l.old, l.new, l.text.as_str()))
-        .collect();
+    let found: Vec<_> = parts[0].lines.iter().map(|l| (l.old, l.new, l.text.as_str())).collect();
     assert_eq!(
         found,
         [
@@ -100,12 +86,7 @@ fn recognises_binary_files() {
     repo.write("new.dat", "a\0b");
     let project = open(&repo);
     for change in project.changes().unwrap() {
-        assert_eq!(
-            project
-                .file_diff(&DiffSource::Uncommitted, &change)
-                .unwrap(),
-            FileDiff::Binary
-        );
+        assert_eq!(project.file_diff(&DiffSource::Uncommitted, &change).unwrap(), FileDiff::Binary);
     }
 }
 
@@ -141,12 +122,7 @@ fn compares_from_where_the_branches_parted() {
     let clash = open(&repo).compare("main", "theirs").unwrap();
     assert_eq!(clash.ours.commits[0].message, "Our change");
     assert_eq!(clash.theirs.commits[0].message, "Their change");
-    assert_eq!(
-        clash.combining,
-        Combining::Clashes {
-            files: vec!["shared.txt".into()]
-        }
-    );
+    assert_eq!(clash.combining, Combining::Clashes { files: vec!["shared.txt".into()] });
     assert!(repo.git(&["status", "--porcelain"]).is_empty());
 }
 
@@ -178,11 +154,7 @@ fn searches_history_and_labels_commits() {
     let repo = TestRepo::conflicting_branches();
     repo.git(&["tag", "v1", "main~1"]);
     let search = |start: Option<&str>, text: &str, skip| {
-        let query = HistoryQuery {
-            start: start.map(Into::into),
-            text: text.into(),
-            skip,
-        };
+        let query = HistoryQuery { start: start.map(Into::into), text: text.into(), skip };
         open(&repo).history(&query).unwrap()
     };
     assert_eq!(search(None, "", 0).len(), 3);
@@ -192,15 +164,8 @@ fn searches_history_and_labels_commits() {
     let main = search(Some("main"), "", 0);
     assert_eq!(
         (main[0].labels.as_slice(), main[1].labels.as_slice()),
-        (
-            &["refs/heads/main".to_owned()][..],
-            &["refs/tags/v1".to_owned()][..]
-        )
+        (&["refs/heads/main".to_owned()][..], &["refs/tags/v1".to_owned()][..])
     );
-    let query = HistoryQuery {
-        start: None,
-        text: String::new(),
-        skip: 0,
-    };
+    let query = HistoryQuery { start: None, text: String::new(), skip: 0 };
     assert!(open(&TestRepo::empty()).history(&query).unwrap().is_empty());
 }

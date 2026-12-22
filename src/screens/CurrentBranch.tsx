@@ -1,3 +1,4 @@
+import { CloudDownload, FolderOpen } from "lucide-react";
 import type { Overview } from "../api";
 import { useStore } from "../store";
 import { Button } from "../ui/Button";
@@ -5,11 +6,12 @@ import { ChangeList } from "../ui/ChangeList";
 import { CommitList } from "../ui/CommitList";
 import { Notice } from "../ui/Notice";
 import { Empty, Section } from "../ui/Section";
+import { ProjectAccount } from "./ProjectAccount";
 import { count, headName, unfinishedText, uploadText } from "../words";
 
 export function CurrentBranch({ project }: { project: Overview }) {
   const { head, changes, commits, upload, unfinished } = project;
-  const { propose, busy } = useStore();
+  const { propose, checkOnline, showFolder, busy } = useStore();
   const clashes = changes.filter((change) => change.kind === "conflicted").length;
 
   return (
@@ -20,6 +22,21 @@ export function CurrentBranch({ project }: { project: Overview }) {
         {changes.length ? `${count(changes.length, "file")} changed` : "No changes since the last commit"}
         {head.kind === "branch" && `. ${uploadText(upload)}.`}
       </p>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {upload.kind !== "noRemote" && (
+          <Button onClick={checkOnline} disabled={busy}>
+            <CloudDownload aria-hidden className="size-4" />
+            Check for updates
+          </Button>
+        )}
+        <Button look="quiet" onClick={() => showFolder(project.folder)}>
+          <FolderOpen aria-hidden className="size-4" />
+          Show folder
+        </Button>
+      </div>
+
+      <ProjectAccount project={project} />
 
       <div className="mt-4 space-y-2 empty:hidden">
         {unfinished && (

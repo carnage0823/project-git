@@ -12,6 +12,7 @@
 mod branch;
 mod files;
 mod log;
+mod settings;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -19,6 +20,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
+use crate::account::{Accounts, NoAccounts};
 use crate::git::Extra;
 use crate::{Error, ErrorKind, Repository, Result};
 pub use log::Done;
@@ -49,6 +51,17 @@ pub enum Action {
         id: String,
         /// Everything in the snapshot if absent.
         paths: Option<Vec<String>>,
+    },
+    /// Sets the account and commit author for this project only.
+    UseAccount {
+        id: Option<String>,
+    },
+    SetIdentity {
+        name: String,
+        email: String,
+    },
+    Connect {
+        address: String,
     },
 }
 
@@ -111,6 +124,12 @@ enum Undo {
     Files {
         paths: Vec<String>,
     },
+    Settings {
+        before: [Option<String>; 3],
+    },
+    Connect {
+        address: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -125,10 +144,7 @@ enum Step {
 
 impl Step {
     fn git(arguments: &[&str]) -> Self {
-        Self::Git {
-            arguments: owned(arguments),
-            input: None,
-        }
+        Self::Git { arguments: owned(arguments), input: None }
     }
 
     /// Passes the paths separately, so that none can be read as an option or a pattern,
@@ -137,22 +153,13 @@ impl Step {
         let mut all = owned(&["--literal-pathspecs"]);
         all.extend(owned(arguments));
         all.extend(owned(&["--pathspec-from-file=-", "--pathspec-file-nul"]));
-        Self::Git {
-            arguments: all,
-            input: Some(paths.iter().map(|p| format!("{p}\0")).collect()),
-        }
+        Self::Git { arguments: all, input: Some(paths.iter().map(|p| format!("{p}\0")).collect()) }
     }
 
     fn describe(&self) -> String {
         match self {
-            Self::Git {
-                arguments,
-                input: None,
-            } => format!("git {}", arguments.join(" ")),
-            Self::Git {
-                arguments,
-                input: Some(input),
-            } => {
+            Self::Git { arguments, input: None } => format!("git {}", arguments.join(" ")),
+            Self::Git { arguments, input: Some(input) } => {
                 format!(
                     "git {}\n  {}",
                     arguments.join(" "),
@@ -167,13 +174,8 @@ impl Step {
         match self {
             Self::Git { arguments, input } => {
                 let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
-                let extra = Extra {
-                    input: input.as_deref(),
-                    ..Extra::default()
-                };
-                repository
-                    .git
-                    .change_with(&repository.folder, &arguments, &extra)?;
+                let extra = Extra { input: input.as_deref(), ..Extra::default() };
+                repository.git.change_with(&repository.folder, &arguments, &extra)?;
             }
             Self::Delete(paths) => {
                 for path in paths {
@@ -218,20 +220,26 @@ struct State {
 }
 
 /// Holds proposals until the person decides, then carries out the approved ones.
-#[derive(Default)]
 pub struct ActionDesk {
     state: Mutex<State>,
+    accounts: Arc<dyn Accounts>,
+}
+
+impl Default for ActionDesk {
+    fn default() -> Self {
+        Self { state: Mutex::default(), accounts: Arc::new(NoAccounts) }
+    }
 }
 
 impl ActionDesk {
     /// Remembers what was done in `file`, so that it can be undone after a restart.
     pub fn with_log(file: PathBuf) -> Self {
-        Self {
-            state: Mutex::new(State {
-                log: Log::open(file),
-                ..State::default()
-            }),
-        }
+        let state = Mutex::new(State { log: Log::open(file), ..State::default() });
+        Self { state, ..Self::default() }
+    }
+
+    pub fn with_accounts(self, accounts: Arc<dyn Accounts>) -> Self {
+        Self { accounts, ..self }
     }
 
     pub fn propose(
@@ -276,18 +284,11 @@ impl ActionDesk {
                     "This request is no longer waiting for approval.",
                 )
             })?;
-            let folder_lock = state
-                .locks
-                .entry(pending.repository.shared_data.clone())
-                .or_default()
-                .clone();
+            let folder_lock =
+                state.locks.entry(pending.repository.shared_data.clone()).or_default().clone();
             (pending, folder_lock)
         };
-        let Pending {
-            repository,
-            operation,
-            preview,
-        } = pending;
+        let Pending { repository, operation, preview } = pending;
         let _one_at_a_time = lock(&folder_lock);
 
         let changed = |error: Option<Error>| {
@@ -300,15 +301,13 @@ impl ActionDesk {
                 None => changed,
             }
         };
-        let plan = plan(&repository, &operation).map_err(|e| changed(Some(e)))?;
+        let plan = self.plan(&repository, &operation).map_err(|e| changed(Some(e)))?;
         if plan.preview != preview {
             return Err(changed(None));
         }
 
         let snapshot = if plan.changes_files {
-            repository
-                .take_snapshot(&format!("Before: {}", preview.title))?
-                .map(|made| made.id)
+            repository.take_snapshot(&format!("Before: {}", preview.title))?.map(|made| made.id)
         } else {
             None
         };
@@ -320,13 +319,8 @@ impl ActionDesk {
         if let Operation::Undo(entry) = &operation {
             state.log.mark_undone(entry.id);
         }
-        let undo_id = state
-            .log
-            .add(&repository.folder, &plan.done, snapshot, plan.undo);
-        Ok(Outcome {
-            message: plan.done,
-            undo_id,
-        })
+        let undo_id = state.log.add(&repository.folder, &plan.done, snapshot, plan.undo);
+        Ok(Outcome { message: plan.done, undo_id })
     }
 
     fn submit(
@@ -335,51 +329,48 @@ impl ActionDesk {
         requester: Requester,
         operation: Operation,
     ) -> Result<Proposal> {
-        let preview = plan(&repository, &operation)?.preview;
+        let preview = self.plan(&repository, &operation)?.preview;
         let folder = repository.folder.clone();
         let mut state = lock(&self.state);
         state.last_id += 1;
         let id = state.last_id;
-        state.pending.insert(
-            id,
-            Pending {
-                repository,
-                operation,
-                preview: preview.clone(),
-            },
-        );
-        Ok(Proposal {
-            id,
-            folder,
-            requester,
-            preview,
-        })
+        state.pending.insert(id, Pending { repository, operation, preview: preview.clone() });
+        Ok(Proposal { id, folder, requester, preview })
     }
-}
 
-/// Works out what an operation would do right now. Must not change anything.
-fn plan(repository: &Repository, operation: &Operation) -> Result<Plan> {
-    match operation {
-        Operation::Requested(action) => match action {
-            Action::CreateBranch { name, start_at } => {
-                branch::plan_create(repository, name, start_at.as_deref())
-            }
-            Action::SwitchBranch { name } => branch::plan_switch(repository, name),
-            Action::Discard { paths } => files::plan_discard(repository, paths),
-            Action::RestoreSnapshot { id, paths } => {
-                files::plan_restore(repository, id, paths.as_deref())
-            }
-        },
-        Operation::Undo(entry) => match &entry.undo {
-            Some(Undo::CreateBranch { name, commit }) => {
-                branch::plan_undo_create(repository, name, commit)
-            }
-            Some(Undo::SwitchBranch { previous }) => branch::plan_switch(repository, previous),
-            Some(Undo::Files { paths }) => {
-                files::plan_undo_files(repository, entry.snapshot.as_deref(), paths)
-            }
-            None => Err(invalid("This can't be undone.")),
-        },
+    /// Works out what an operation would do right now. Must not change anything.
+    fn plan(&self, repository: &Repository, operation: &Operation) -> Result<Plan> {
+        match operation {
+            Operation::Requested(action) => match action {
+                Action::CreateBranch { name, start_at } => {
+                    branch::plan_create(repository, name, start_at.as_deref())
+                }
+                Action::SwitchBranch { name } => branch::plan_switch(repository, name),
+                Action::Discard { paths } => files::plan_discard(repository, paths),
+                Action::RestoreSnapshot { id, paths } => {
+                    files::plan_restore(repository, id, paths.as_deref())
+                }
+                Action::UseAccount { id } => {
+                    settings::plan_use_account(repository, &*self.accounts, id.as_deref())
+                }
+                Action::SetIdentity { name, email } => {
+                    settings::plan_set_identity(repository, name, email)
+                }
+                Action::Connect { address } => settings::plan_connect(repository, address),
+            },
+            Operation::Undo(entry) => match &entry.undo {
+                Some(Undo::CreateBranch { name, commit }) => {
+                    branch::plan_undo_create(repository, name, commit)
+                }
+                Some(Undo::SwitchBranch { previous }) => branch::plan_switch(repository, previous),
+                Some(Undo::Files { paths }) => {
+                    files::plan_undo_files(repository, entry.snapshot.as_deref(), paths)
+                }
+                Some(Undo::Settings { before }) => settings::plan_undo(repository, before),
+                Some(Undo::Connect { address }) => settings::plan_disconnect(repository, address),
+                None => Err(invalid("This can't be undone.")),
+            },
+        }
     }
 }
 
@@ -390,11 +381,7 @@ fn owned(list: &[&str]) -> Vec<String> {
 /// A few names in full, and the number of the rest.
 fn listed(paths: &[String]) -> String {
     const SHOWN: usize = 8;
-    let names: Vec<_> = paths
-        .iter()
-        .take(SHOWN)
-        .map(|path| format!("“{path}”"))
-        .collect();
+    let names: Vec<_> = paths.iter().take(SHOWN).map(|path| format!("“{path}”")).collect();
     match paths.len().saturating_sub(SHOWN) {
         0 => names.join(", "),
         more => format!("{} and {more} more", names.join(", ")),

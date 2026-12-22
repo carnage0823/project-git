@@ -78,24 +78,14 @@ impl Repository {
             .map(|path| format!("{path}\0"))
             .collect();
         let run = |args: &[&str], input: &str| {
-            let extra = Extra {
-                index: Some(&index),
-                input: Some(input),
-                ..Extra::default()
-            };
+            let extra = Extra { index: Some(&index), input: Some(input), ..Extra::default() };
             self.git.read_with(&self.folder, args, &extra)
         };
         // `--remove` also records files that are gone.
-        run(
-            &["update-index", "--add", "--remove", "-z", "--stdin"],
-            &paths,
-        )?;
+        run(&["update-index", "--add", "--remove", "-z", "--stdin"], &paths)?;
         // Paths still in conflict can't be stored, and are private or too large. Leave them out.
         let clashing = run(&["diff", "--name-only", "--diff-filter=U", "-z"], "")?;
-        run(
-            &["update-index", "--force-remove", "-z", "--stdin"],
-            &clashing,
-        )?;
+        run(&["update-index", "--force-remove", "-z", "--stdin"], &clashing)?;
         let tree = run(&["write-tree"], "")?;
 
         let previous = self.snapshots()?;
@@ -110,9 +100,7 @@ impl Repository {
             args.extend(["-p", head]);
         }
         let id = run(&args, &message)?;
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default();
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
         // The start of the ID keeps two made in the same millisecond apart.
         let name = format!("{PREFIX}{:013}-{}", now.as_millis(), &id[..12]);
         self.git.change(&self.folder, &["update-ref", &name, &id])?;
@@ -160,10 +148,8 @@ impl Repository {
         let oldest = now.saturating_sub(KEEP_FOR).as_secs() as i64;
         for (index, snapshot) in previous.iter().enumerate() {
             if index + 1 >= KEEP || snapshot.time < oldest {
-                self.git.change(
-                    &self.folder,
-                    &["update-ref", "-d", &snapshot.name, &snapshot.id],
-                )?;
+                self.git
+                    .change(&self.folder, &["update-ref", "-d", &snapshot.name, &snapshot.id])?;
             }
         }
         Ok(())
@@ -201,21 +187,13 @@ impl SnapshotKeeper {
 
 /// Whether a file's name suggests that it holds passwords or keys.
 pub(crate) fn is_private(path: &str) -> bool {
-    let name = Path::new(path)
-        .file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .to_lowercase();
-    let example = [".example", ".sample", ".template"]
-        .iter()
-        .any(|end| name.ends_with(end));
+    let name = Path::new(path).file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+    let example = [".example", ".sample", ".template"].iter().any(|end| name.ends_with(end));
     !example
-        && PRIVATE_NAMES
-            .iter()
-            .any(|pattern| match pattern.split_once('*') {
-                Some((start, end)) => name.starts_with(start) && name.ends_with(end),
-                None => name == *pattern,
-            })
+        && PRIVATE_NAMES.iter().any(|pattern| match pattern.split_once('*') {
+            Some((start, end)) => name.starts_with(start) && name.ends_with(end),
+            None => name == *pattern,
+        })
 }
 
 #[cfg(test)]
@@ -227,13 +205,7 @@ mod tests {
         for path in [".env", "api/.env.local", "certs/Server.PEM", "id_rsa"] {
             assert!(is_private(path), "{path}");
         }
-        for path in [
-            ".env.example",
-            "environment.ts",
-            "keyboard.js",
-            "id_rsa.pub",
-            "monkey.txt",
-        ] {
+        for path in [".env.example", "environment.ts", "keyboard.js", "id_rsa.pub", "monkey.txt"] {
             assert!(!is_private(path), "{path}");
         }
     }

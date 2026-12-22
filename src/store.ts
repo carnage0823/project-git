@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import * as api from "./api";
-import type { Action, AppError, GitVersion, Outcome, Overview, Proposal } from "./api";
+import type { Account, Action, AppError, GitVersion, Outcome, Overview, Proposal } from "./api";
 
 type State = {
   git: GitVersion | null;
@@ -15,6 +15,11 @@ type State = {
   /** Why the screen may be out of date, if live updates stopped. */
   stale: string | null;
   busy: boolean;
+  accounts: Account[];
+  /** Whether the list of accounts is open. */
+  managingAccounts: boolean;
+  /** A folder that could be turned into a project, after it failed to open as one. */
+  plainFolder: string | null;
   /** Whether safety copies are made by themselves. */
   snapshots: boolean;
 
@@ -26,6 +31,12 @@ type State = {
   sync: () => Promise<void>;
   setSnapshots: (on: boolean) => Promise<void>;
   closeProject: () => void;
+  startProject: () => Promise<void>;
+  cloneProject: (address: string, account: string | null) => Promise<void>;
+  checkOnline: () => Promise<void>;
+  showFolder: (folder: string) => Promise<void>;
+  loadAccounts: () => Promise<void>;
+  manageAccounts: (open: boolean) => void;
   view: (branch: string | null) => void;
   show: (tab: Tab) => void;
   propose: (action: Action) => Promise<void>;
@@ -45,7 +56,7 @@ export const useStore = create<State>()((set, get) => {
   /** Runs one step at a time, and turns any failure into something the person can read. */
   async function attempt(step: () => Promise<Partial<State>>) {
     if (get().busy) return;
-    set({ busy: true, error: null, outcome: null });
+    set({ busy: true, error: null, outcome: null, plainFolder: null });
     try {
       set(await step());
     } catch (error) {
@@ -76,13 +87,22 @@ export const useStore = create<State>()((set, get) => {
     error: null,
     stale: null,
     busy: false,
+    accounts: [],
+    managingAccounts: false,
+    plainFolder: null,
     snapshots: localStorage.getItem(SNAPSHOTS_OFF) === null,
 
     checkGit: () => attempt(async () => ({ git: await api.checkGit() })),
     chooseProject: () =>
       attempt(async () => {
-        const folder = await api.chooseFolder();
-        return folder ? load(folder) : {};
+        const folder = await api.chooseFolder("Open a project");
+        if (!folder) return {};
+        try {
+          return await load(folder);
+        } catch (error) {
+          if (api.toAppError(error).kind === "notARepository") set({ plainFolder: folder });
+          throw error;
+        }
       }),
     openProject: (folder) => attempt(() => load(folder)),
     refresh: () =>
@@ -122,6 +142,39 @@ export const useStore = create<State>()((set, get) => {
       set({ project: null, viewing: null, error: null, outcome: null });
       void api.stopWatching();
     },
+    startProject: async () => {
+      const folder = get().plainFolder;
+      if (!folder) return;
+      await attempt(async () => {
+        await api.startProject(folder);
+        return load(folder);
+      });
+    },
+    cloneProject: (address, account) =>
+      attempt(async () => {
+        const parent = await api.chooseFolder("Choose where to put the project");
+        return parent ? load(await api.cloneProject(address, parent, account)) : {};
+      }),
+    checkOnline: () =>
+      attempt(async () => {
+        const { project, viewing } = get();
+        if (!project) return {};
+        await api.checkOnline(project.folder);
+        return { ...(await load(project.folder)), viewing };
+      }),
+    showFolder: (folder) =>
+      attempt(async () => {
+        await api.showFolder(folder);
+        return {};
+      }),
+    loadAccounts: async () => {
+      try {
+        set({ accounts: await api.listAccounts() });
+      } catch (error) {
+        set({ error: api.toAppError(error) });
+      }
+    },
+    manageAccounts: (managingAccounts) => set({ managingAccounts }),
     view: (viewing) => set({ viewing, tab: "now" }),
     show: (tab) => set({ tab, viewing: null }),
     propose: (action) =>

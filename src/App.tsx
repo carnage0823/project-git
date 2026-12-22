@@ -1,7 +1,8 @@
-import { Moon, RefreshCw, Sun } from "lucide-react";
+import { Moon, RefreshCw, Sun, UserRound } from "lucide-react";
 import { useEffect } from "react";
 import { onProjectChanged, onSnapshotFailed } from "./api";
 import { APP_NAME } from "./brand";
+import { AccountsWindow } from "./screens/AccountsWindow";
 import { Project } from "./screens/Project";
 import { Welcome } from "./screens/Welcome";
 import { useStore } from "./store";
@@ -11,14 +12,15 @@ import { Button } from "./ui/Button";
 import { Notice } from "./ui/Notice";
 
 export function App() {
-  const { project, outcome, error, stale, busy, checkGit, refresh, sync, closeProject, undo } =
+  const { project, outcome, error, stale, busy, checkGit, refresh, sync, loadAccounts, managingAccounts, manageAccounts, closeProject, undo } =
     useStore();
   const { theme, toggle } = useTheme();
   const undoId = outcome?.undoId ?? null;
 
   useEffect(() => {
     void checkGit();
-  }, [checkGit]);
+    void loadAccounts();
+  }, [checkGit, loadAccounts]);
 
   useEffect(() => {
     const listening = onProjectChanged(() => void sync());
@@ -44,6 +46,9 @@ export function App() {
             </Button>
           </>
         )}
+        <Button look="quiet" onClick={() => manageAccounts(true)} aria-label="GitHub accounts">
+          <UserRound aria-hidden className="size-4" />
+        </Button>
         <Button
           look="quiet"
           onClick={toggle}
@@ -83,6 +88,7 @@ export function App() {
         {project ? <Project key={project.folder} project={project} /> : <Welcome />}
       </main>
 
+      {managingAccounts && <AccountsWindow />}
       <ActionReview />
     </div>
   );

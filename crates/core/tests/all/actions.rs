@@ -9,10 +9,7 @@ fn propose(
     start_at: Option<&str>,
 ) -> Result<Proposal, Error> {
     let repository = Repository::open(Git::locate().unwrap(), repo.folder()).unwrap();
-    let action = Action::CreateBranch {
-        name: name.into(),
-        start_at: start_at.map(Into::into),
-    };
+    let action = Action::CreateBranch { name: name.into(), start_at: start_at.map(Into::into) };
     desk.propose(repository, Requester::Person, action)
 }
 
@@ -48,10 +45,7 @@ fn a_proposal_runs_once_and_never_after_cancelling() {
     desk.approve(first.id).unwrap();
     desk.cancel(second.id);
     for id in [first.id, second.id, 999] {
-        assert_eq!(
-            desk.approve(id).unwrap_err().kind,
-            ErrorKind::UnknownProposal
-        );
+        assert_eq!(desk.approve(id).unwrap_err().kind, ErrorKind::UnknownProposal);
     }
     assert_eq!(branches(&repo), ["first", "main"]);
 }
@@ -62,17 +56,11 @@ fn stops_if_the_project_changed_after_the_preview() {
 
     let moved = propose(&desk, &repo, "idea", None).unwrap();
     repo.commit_file("agent.txt", "x", "An agent commits");
-    assert_eq!(
-        desk.approve(moved.id).unwrap_err().kind,
-        ErrorKind::ChangedSincePreview
-    );
+    assert_eq!(desk.approve(moved.id).unwrap_err().kind, ErrorKind::ChangedSincePreview);
 
     let taken = propose(&desk, &repo, "idea", None).unwrap();
     repo.git(&["branch", "idea"]);
-    assert_eq!(
-        desk.approve(taken.id).unwrap_err().kind,
-        ErrorKind::ChangedSincePreview
-    );
+    assert_eq!(desk.approve(taken.id).unwrap_err().kind, ErrorKind::ChangedSincePreview);
 }
 
 #[test]
@@ -98,26 +86,20 @@ fn undo_is_previewed_and_removes_only_an_untouched_branch() {
 
     let open_now = create("open-now");
     repo.git(&["checkout", "--quiet", "open-now"]);
-    assert_eq!(
-        propose_undo(&desk, &repo, open_now).unwrap_err().kind,
-        ErrorKind::InvalidInput
-    );
+    assert_eq!(propose_undo(&desk, &repo, open_now).unwrap_err().kind, ErrorKind::InvalidInput);
 
     repo.commit_file("work.txt", "x", "Real work");
     repo.git(&["checkout", "--quiet", "main"]);
-    assert_eq!(
-        propose_undo(&desk, &repo, open_now).unwrap_err().kind,
-        ErrorKind::InvalidInput
-    );
+    assert_eq!(propose_undo(&desk, &repo, open_now).unwrap_err().kind, ErrorKind::InvalidInput);
     assert_eq!(branches(&repo), ["main", "open-now"]);
 }
 
 #[test]
 fn refuses_names_that_git_would_reject_or_misread() {
     let (desk, repo) = (ActionDesk::default(), TestRepo::with_commit());
-    for name in [
-        "", "  ", "main", "-D", "--force", "HEAD", "a b", "a..b", "x.lock", "@{-1}", "a\nb",
-    ] {
+    for name in
+        ["", "  ", "main", "-D", "--force", "HEAD", "a b", "a..b", "x.lock", "@{-1}", "a\nb"]
+    {
         let error = propose(&desk, &repo, name, None).unwrap_err();
         assert_eq!(error.kind, ErrorKind::InvalidInput, "{name:?}");
     }
@@ -133,20 +115,11 @@ fn starts_from_the_right_place() {
     let desk = ActionDesk::default();
 
     let empty = TestRepo::empty();
-    assert_eq!(
-        propose(&desk, &empty, "idea", None).unwrap_err().kind,
-        ErrorKind::InvalidInput
-    );
+    assert_eq!(propose(&desk, &empty, "idea", None).unwrap_err().kind, ErrorKind::InvalidInput);
 
     let detached = TestRepo::detached();
-    desk.approve(propose(&desk, &detached, "from-here", None).unwrap().id)
-        .unwrap();
-    desk.approve(
-        propose(&desk, &detached, "from-main", Some("main"))
-            .unwrap()
-            .id,
-    )
-    .unwrap();
+    desk.approve(propose(&desk, &detached, "from-here", None).unwrap().id).unwrap();
+    desk.approve(propose(&desk, &detached, "from-main", Some("main")).unwrap().id).unwrap();
     let commit = |name| detached.git(&["rev-parse", name]);
     assert_eq!(commit("from-here"), commit("HEAD"));
     assert_eq!(commit("from-main"), commit("main"));
@@ -162,20 +135,14 @@ fn requests_with_unknown_parts_are_rejected() {
 
 fn switch(desk: &ActionDesk, repo: &TestRepo, name: &str) -> Result<Proposal, Error> {
     let repository = Repository::open(Git::locate().unwrap(), repo.folder()).unwrap();
-    desk.propose(
-        repository,
-        Requester::Person,
-        Action::SwitchBranch { name: name.into() },
-    )
+    desk.propose(repository, Requester::Person, Action::SwitchBranch { name: name.into() })
 }
 
 #[test]
 fn switches_branch_and_back() {
     let (desk, repo) = (ActionDesk::default(), TestRepo::conflicting_branches());
     repo.write("untracked.txt", "mine");
-    let outcome = desk
-        .approve(switch(&desk, &repo, "theirs").unwrap().id)
-        .unwrap();
+    let outcome = desk.approve(switch(&desk, &repo, "theirs").unwrap().id).unwrap();
     assert_eq!(repo.git(&["branch", "--show-current"]), "theirs");
     assert!(repo.folder().join("untracked.txt").exists());
 
@@ -188,19 +155,13 @@ fn switches_branch_and_back() {
 fn never_switches_when_work_could_be_lost_or_mixed_up() {
     let desk = ActionDesk::default();
     let refused = |repo: &TestRepo, name: &str| {
-        assert_eq!(
-            switch(&desk, repo, name).unwrap_err().kind,
-            ErrorKind::InvalidInput
-        );
+        assert_eq!(switch(&desk, repo, name).unwrap_err().kind, ErrorKind::InvalidInput);
     };
 
     let edited = TestRepo::conflicting_branches();
     let proposal = switch(&desk, &edited, "theirs").unwrap();
     edited.write("shared.txt", "an agent edits this after the preview\n");
-    assert_eq!(
-        desk.approve(proposal.id).unwrap_err().kind,
-        ErrorKind::ChangedSincePreview
-    );
+    assert_eq!(desk.approve(proposal.id).unwrap_err().kind, ErrorKind::ChangedSincePreview);
     refused(&edited, "theirs");
 
     refused(&TestRepo::rebase_conflict(), "theirs");
@@ -223,10 +184,7 @@ fn switching_never_replaces_an_ignored_file() {
     repo.write("settings.local", "my private settings\n");
 
     let proposal = switch(&desk, &repo, "other").unwrap();
-    assert_eq!(
-        desk.approve(proposal.id).unwrap_err().kind,
-        ErrorKind::GitFailed
-    );
+    assert_eq!(desk.approve(proposal.id).unwrap_err().kind, ErrorKind::GitFailed);
     let kept = std::fs::read_to_string(repo.folder().join("settings.local")).unwrap();
     assert_eq!(kept, "my private settings\n");
 }
@@ -243,30 +201,17 @@ fn contents(repo: &TestRepo) -> Vec<(String, String)> {
     names.sort_unstable();
     names.dedup();
     let read = |name: &str| std::fs::read_to_string(repo.folder().join(name)).ok();
-    names
-        .into_iter()
-        .filter_map(|name| Some((name.to_owned(), read(name)?)))
-        .collect()
+    names.into_iter().filter_map(|name| Some((name.to_owned(), read(name)?))).collect()
 }
 
 #[test]
 fn discards_every_kind_of_change_and_brings_it_back() {
     let (desk, repo) = (ActionDesk::default(), TestRepo::every_file_state());
     let before = contents(&repo);
-    let paths = open(&repo)
-        .changes()
-        .unwrap()
-        .into_iter()
-        .map(|change| change.path)
-        .collect();
-    let undo = act(&desk, &repo, Action::Discard { paths })
-        .unwrap()
-        .unwrap();
+    let paths = open(&repo).changes().unwrap().into_iter().map(|change| change.path).collect();
+    let undo = act(&desk, &repo, Action::Discard { paths }).unwrap().unwrap();
     assert_eq!(repo.git(&["status", "--porcelain"]), "");
-    assert_eq!(
-        std::fs::read_to_string(repo.folder().join("ignored.log")).unwrap(),
-        "noise\n"
-    );
+    assert_eq!(std::fs::read_to_string(repo.folder().join("ignored.log")).unwrap(), "noise\n");
 
     let undo = propose_undo(&desk, &repo, undo).unwrap();
     desk.approve(undo.id).unwrap();
@@ -277,43 +222,16 @@ fn discards_every_kind_of_change_and_brings_it_back() {
 #[test]
 fn discards_only_what_was_chosen() {
     let (desk, repo) = (ActionDesk::default(), TestRepo::every_file_state());
-    act(
-        &desk,
-        &repo,
-        Action::Discard {
-            paths: vec!["unstaged.txt".into()],
-        },
-    )
-    .unwrap();
-    let left: Vec<_> = open(&repo)
-        .changes()
-        .unwrap()
-        .into_iter()
-        .map(|c| c.path)
-        .collect();
-    assert_eq!(
-        left,
-        [
-            "deleted.txt",
-            "renamed-new.txt",
-            "staged.txt",
-            "untracked.txt"
-        ]
-    );
+    act(&desk, &repo, Action::Discard { paths: vec!["unstaged.txt".into()] }).unwrap();
+    let left: Vec<_> = open(&repo).changes().unwrap().into_iter().map(|c| c.path).collect();
+    assert_eq!(left, ["deleted.txt", "renamed-new.txt", "staged.txt", "untracked.txt"]);
 }
 
 #[test]
 fn never_discards_a_file_it_keeps_no_copy_of() {
     let (desk, repo) = (ActionDesk::default(), TestRepo::with_commit());
     repo.write(".env", "PASSWORD=x");
-    let error = act(
-        &desk,
-        &repo,
-        Action::Discard {
-            paths: vec![".env".into()],
-        },
-    )
-    .unwrap_err();
+    let error = act(&desk, &repo, Action::Discard { paths: vec![".env".into()] }).unwrap_err();
     assert_eq!(error.kind, ErrorKind::InvalidInput);
     assert!(repo.folder().join(".env").exists());
 }
@@ -331,12 +249,8 @@ fn undo_still_works_after_a_restart_but_only_once() {
     let repo = TestRepo::with_commit();
     let file = repo.beside("app/done.json");
     repo.write("readme.md", "edited\n");
-    let discard = Action::Discard {
-        paths: vec!["readme.md".into()],
-    };
-    let id = act(&ActionDesk::with_log(file.clone()), &repo, discard)
-        .unwrap()
-        .unwrap();
+    let discard = Action::Discard { paths: vec!["readme.md".into()] };
+    let id = act(&ActionDesk::with_log(file.clone()), &repo, discard).unwrap().unwrap();
 
     let desk = ActionDesk::with_log(file);
     let folder = open(&repo).overview().unwrap().folder;
@@ -345,10 +259,7 @@ fn undo_still_works_after_a_restart_but_only_once() {
     desk.approve(undo.id).unwrap();
     assert_eq!(contents(&repo)[0].1, "edited\n");
     assert!(desk.done(&folder)[1].undone);
-    assert_eq!(
-        propose_undo(&desk, &repo, id).unwrap_err().kind,
-        ErrorKind::UnknownProposal
-    );
+    assert_eq!(propose_undo(&desk, &repo, id).unwrap_err().kind, ErrorKind::UnknownProposal);
     // Another project can't use this one's list.
     let other = TestRepo::with_commit();
     assert!(propose_undo(&desk, &other, id + 1).is_err());

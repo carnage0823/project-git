@@ -5,15 +5,9 @@ use branchboard_testkit::TestRepo;
 #[test]
 fn ahead_and_behind() {
     let repo = TestRepo::ahead_and_behind();
-    assert_eq!(
-        repo.git(&["rev-list", "--left-right", "--count", "main...origin/main"]),
-        "1\t1"
-    );
+    assert_eq!(repo.git(&["rev-list", "--left-right", "--count", "main...origin/main"]), "1\t1");
     let upstream = "--format=%(upstream)";
-    assert_eq!(
-        repo.git(&["for-each-ref", upstream, "refs/heads/local-only"]),
-        ""
-    );
+    assert_eq!(repo.git(&["for-each-ref", upstream, "refs/heads/local-only"]), "");
 }
 
 #[test]
@@ -41,10 +35,7 @@ fn stopped_merge_and_rebase() {
     let rebase = TestRepo::rebase_conflict();
     assert!(rebase.folder().join(".git/rebase-merge").exists());
     for repo in [merge, rebase] {
-        assert_eq!(
-            repo.git(&["diff", "--name-only", "--diff-filter=U"]),
-            "shared.txt"
-        );
+        assert_eq!(repo.git(&["diff", "--name-only", "--diff-filter=U"]), "shared.txt");
     }
 }
 
@@ -58,10 +49,7 @@ fn shallow_copy() {
 #[test]
 fn submodule() {
     let repo = TestRepo::with_submodule();
-    assert!(
-        repo.git(&["ls-files", "--stage", "library"])
-            .starts_with("160000")
-    );
+    assert!(repo.git(&["ls-files", "--stage", "library"]).starts_with("160000"));
 }
 
 #[test]

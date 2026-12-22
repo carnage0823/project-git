@@ -10,21 +10,12 @@ fn open(repo: &TestRepo) -> Repository {
 fn lists_folders_first_and_marks_ignored_files() {
     let repo = TestRepo::with_commit();
     repo.write(".gitignore", "*.log\nbuild/\n");
-    for name in [
-        "a.txt",
-        "debug.log",
-        "build/out.js",
-        "src/main.rs",
-        "src/trace.log",
-    ] {
+    for name in ["a.txt", "debug.log", "build/out.js", "src/main.rs", "src/trace.log"] {
         repo.write(name, "x");
     }
     let list = |path| -> Vec<_> {
         let entries = open(&repo).list_folder(path).unwrap();
-        entries
-            .into_iter()
-            .map(|e| (e.path, e.kind == EntryKind::Folder, e.ignored))
-            .collect()
+        entries.into_iter().map(|e| (e.path, e.kind == EntryKind::Folder, e.ignored)).collect()
     };
     let item = |path: &str, folder, ignored| (path.to_owned(), folder, ignored);
     assert_eq!(
@@ -40,10 +31,7 @@ fn lists_folders_first_and_marks_ignored_files() {
     );
     assert_eq!(
         list("src"),
-        [
-            item("src/main.rs", false, false),
-            item("src/trace.log", false, true)
-        ]
+        [item("src/main.rs", false, false), item("src/trace.log", false, true)]
     );
     assert_eq!(list("build"), [item("build/out.js", false, true)]);
 }
@@ -75,10 +63,7 @@ fn lists_links_but_never_follows_them_outside() {
     let entries = open(&repo).list_folder("").unwrap();
     let link = entries.iter().find(|entry| entry.name == "escape").unwrap();
     assert_eq!(link.kind, EntryKind::Link);
-    assert_eq!(
-        open(&repo).preview_file("escape").unwrap_err().kind,
-        ErrorKind::InvalidInput
-    );
+    assert_eq!(open(&repo).preview_file("escape").unwrap_err().kind, ErrorKind::InvalidInput);
 }
 
 #[test]
@@ -88,19 +73,12 @@ fn previews_by_kind_and_size() {
     repo.write("huge.txt", &"x".repeat(2 * 1024 * 1024));
     repo.write("dot.svg", "<svg/>");
     let preview = |path| open(&repo).preview_file(path).unwrap();
-    assert_eq!(
-        preview("readme.md"),
-        FilePreview::Text {
-            text: "hello\n".into()
-        }
-    );
+    assert_eq!(preview("readme.md"), FilePreview::Text { text: "hello\n".into() });
     assert_eq!(preview("binary.dat"), FilePreview::Binary { size: 3 });
     assert!(matches!(preview("huge.txt"), FilePreview::TooLarge { .. }));
     assert_eq!(
         preview("dot.svg"),
-        FilePreview::Image {
-            source: "data:image/svg+xml;base64,PHN2Zy8+".into()
-        }
+        FilePreview::Image { source: "data:image/svg+xml;base64,PHN2Zy8+".into() }
     );
 }
 
@@ -111,8 +89,5 @@ fn finds_files_by_name_first() {
     for name in ["cart/readme.txt", "src/Cart.ts", "cart.log"] {
         repo.write(name, "x");
     }
-    assert_eq!(
-        open(&repo).find_files("cart").unwrap(),
-        ["src/Cart.ts", "cart/readme.txt"]
-    );
+    assert_eq!(open(&repo).find_files("cart").unwrap(), ["src/Cart.ts", "cart/readme.txt"]);
 }

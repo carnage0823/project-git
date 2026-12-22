@@ -6,18 +6,12 @@ use crate::{Repository, Result};
 
 pub(super) fn plan_discard(repository: &Repository, paths: &[String]) -> Result<Plan> {
     let changes = chosen(repository, paths)?;
-    if changes
-        .iter()
-        .any(|change| change.kind == ChangeKind::Conflicted)
-    {
+    if changes.iter().any(|change| change.kind == ChangeKind::Conflicted) {
         return Err(invalid(
             "Some of these files clash with another branch. Decide what to keep in them first.",
         ));
     }
-    if let Some(change) = changes
-        .iter()
-        .find(|change| !repository.is_kept(&change.path))
-    {
+    if let Some(change) = changes.iter().find(|change| !repository.is_kept(&change.path)) {
         return Err(invalid(format!(
             "“{}” looks private or is very large, so the app keeps no copy of it and won't throw its changes away.",
             change.path
@@ -47,17 +41,11 @@ pub(super) fn plan_discard(repository: &Repository, paths: &[String]) -> Result<
         ));
     }
     if !delete.is_empty() {
-        what_happens.push(format!(
-            "These new files will be deleted: {}.",
-            listed(&delete)
-        ));
+        what_happens.push(format!("These new files will be deleted: {}.", listed(&delete)));
     }
     let mut steps = Vec::new();
     if !untrack.is_empty() {
-        steps.push(Step::with_paths(
-            &["rm", "--cached", "--force", "--quiet"],
-            &untrack,
-        ));
+        steps.push(Step::with_paths(&["rm", "--cached", "--force", "--quiet"], &untrack));
     }
     if !restore.is_empty() {
         steps.push(Step::with_paths(
@@ -70,11 +58,7 @@ pub(super) fn plan_discard(repository: &Repository, paths: &[String]) -> Result<
     }
 
     let mut touched: BTreeSet<String> = changes.iter().map(|change| change.path.clone()).collect();
-    touched.extend(
-        changes
-            .iter()
-            .filter_map(|change| change.previous_path.clone()),
-    );
+    touched.extend(changes.iter().filter_map(|change| change.previous_path.clone()));
     Ok(Plan {
         preview: Preview {
             title: match changes.as_slice() {
@@ -89,9 +73,7 @@ pub(super) fn plan_discard(repository: &Repository, paths: &[String]) -> Result<
             git_commands: vec![],
         },
         done: "Discarded the changes.".into(),
-        undo: Some(Undo::Files {
-            paths: touched.into_iter().collect(),
-        }),
+        undo: Some(Undo::Files { paths: touched.into_iter().collect() }),
         steps,
         changes_files: true,
     }
@@ -124,9 +106,7 @@ pub(super) fn plan_restore(
         .filter(wanted)
         .collect();
     if files.is_empty() {
-        return Err(invalid(
-            "There are no files to bring back from that snapshot.",
-        ));
+        return Err(invalid("There are no files to bring back from that snapshot."));
     }
     if let Some(path) = files.iter().find(|path| !repository.is_kept(path)) {
         return Err(invalid(format!(
@@ -149,10 +129,7 @@ pub(super) fn plan_restore(
                 many => format!("Bring back {} files", many.len()),
             },
             what_happens: vec![
-                format!(
-                    "These go back to how they were in the snapshot: {}.",
-                    listed(&files)
-                ),
+                format!("These go back to how they were in the snapshot: {}.", listed(&files)),
                 "Files that aren't in the snapshot stay as they are.".into(),
             ],
             cautions,
@@ -160,15 +137,9 @@ pub(super) fn plan_restore(
             git_commands: vec![],
         },
         done: "Brought back the earlier version.".into(),
-        undo: Some(Undo::Files {
-            paths: files.clone(),
-        }),
+        undo: Some(Undo::Files { paths: files.clone() }),
         steps: vec![Step::with_paths(
-            &[
-                "restore",
-                &format!("--source={}", snapshot.id),
-                "--worktree",
-            ],
+            &["restore", &format!("--source={}", snapshot.id), "--worktree"],
             &files,
         )],
         changes_files: true,
@@ -196,20 +167,14 @@ pub(super) fn plan_undo_files(
         &Default::default(),
     )?;
     let known: BTreeSet<&str> = known.split_terminator('\0').collect();
-    let (back, extra): (Vec<String>, Vec<String>) = paths
-        .iter()
-        .cloned()
-        .partition(|path| known.contains(path.as_str()));
+    let (back, extra): (Vec<String>, Vec<String>) =
+        paths.iter().cloned().partition(|path| known.contains(path.as_str()));
     // Only what the action itself created, and only if it is still there.
     let delete: Vec<String> = extra
         .into_iter()
         .filter(|path| repository.folder.join(path).symlink_metadata().is_ok())
         .collect();
-    if let Some(path) = back
-        .iter()
-        .chain(&delete)
-        .find(|path| !repository.is_kept(path))
-    {
+    if let Some(path) = back.iter().chain(&delete).find(|path| !repository.is_kept(path)) {
         return Err(invalid(format!(
             "“{path}” looks private or is very large, so the app won't replace it."
         )));
@@ -217,10 +182,7 @@ pub(super) fn plan_undo_files(
     let mut what_happens = Vec::new();
     let mut steps = Vec::new();
     if !back.is_empty() {
-        what_happens.push(format!(
-            "These go back to how they were before: {}.",
-            listed(&back)
-        ));
+        what_happens.push(format!("These go back to how they were before: {}.", listed(&back)));
         steps.push(Step::with_paths(
             &["restore", &format!("--source={source}"), "--worktree"],
             &back,
@@ -244,9 +206,7 @@ pub(super) fn plan_undo_files(
             git_commands: vec![],
         },
         done: "Undone.".into(),
-        undo: Some(Undo::Files {
-            paths: paths.to_vec(),
-        }),
+        undo: Some(Undo::Files { paths: paths.to_vec() }),
         steps,
         changes_files: true,
     }
@@ -256,11 +216,8 @@ pub(super) fn plan_undo_files(
 /// The current changes to these files. Every path must have one.
 pub(super) fn chosen(repository: &Repository, paths: &[String]) -> Result<Vec<FileChange>> {
     let wanted: BTreeSet<&String> = paths.iter().collect();
-    let changes: Vec<_> = repository
-        .changes()?
-        .into_iter()
-        .filter(|change| wanted.contains(&change.path))
-        .collect();
+    let changes: Vec<_> =
+        repository.changes()?.into_iter().filter(|change| wanted.contains(&change.path)).collect();
     if changes.is_empty() {
         return Err(invalid("Choose at least one changed file."));
     }

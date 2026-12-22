@@ -35,7 +35,9 @@ pub enum Upload {
     /// The project has an online copy, but this branch is not linked to it.
     NotLinked,
     /// The online branch it was linked to has been deleted.
-    Gone { upstream: String },
+    Gone {
+        upstream: String,
+    },
     Linked {
         upstream: String,
         ahead: u32,
@@ -170,13 +172,7 @@ impl Repository {
     /// Runs `git log`. Any names in `args` must already have been checked.
     pub(crate) fn log(&self, args: &[&str]) -> Result<Vec<Commit>> {
         let format = "--format=%H%x00%P%x00%an%x00%ct%x00%s%x00%D";
-        let mut command = vec![
-            "log",
-            "-z",
-            "--no-show-signature",
-            "--decorate=full",
-            format,
-        ];
+        let mut command = vec!["log", "-z", "--no-show-signature", "--decorate=full", format];
         command.extend(args);
         command.push("--");
         records(&self.ask(&command)?)
@@ -190,9 +186,7 @@ impl Repository {
                     labels: labels
                         .split(", ")
                         .map(|label| {
-                            label
-                                .trim_start_matches("HEAD -> ")
-                                .trim_start_matches("tag: ")
+                            label.trim_start_matches("HEAD -> ").trim_start_matches("tag: ")
                         })
                         .filter(|label| label.starts_with("refs/") && !label.ends_with("/HEAD"))
                         .map(Into::into)
@@ -218,17 +212,7 @@ impl Repository {
             "refs/remotes",
         ])?;
         let mut branches = Vec::new();
-        for [
-            name,
-            commit,
-            time,
-            message,
-            upstream,
-            track,
-            open_in,
-            points_to,
-        ] in records(&text)
-        {
+        for [name, commit, time, message, upstream, track, open_in, points_to] in records(&text) {
             let full_name = name.trim_start_matches('\n');
             // `origin/HEAD` only says which online branch is the main one.
             if !points_to.is_empty() {
@@ -246,9 +230,7 @@ impl Repository {
                 // Absent if the branch points at something other than a commit.
                 time: time.parse().unwrap_or(0),
                 message: message.into(),
-                upload: local
-                    .map(|_| upload(has_remote, upstream, track))
-                    .transpose()?,
+                upload: local.map(|_| upload(has_remote, upstream, track)).transpose()?,
                 open_in: (!open_in.is_empty()).then(|| open_in.into()),
             });
         }
@@ -293,10 +275,7 @@ impl Repository {
     fn count_changes(&self, folder: &Path) -> Option<usize> {
         let text = self
             .git
-            .read(
-                folder,
-                &["status", "--porcelain=v2", "-z", "--untracked-files=all"],
-            )
+            .read(folder, &["status", "--porcelain=v2", "-z", "--untracked-files=all"])
             .ok()?;
         parse_status(&text).ok().map(|changes| changes.len())
     }
@@ -325,8 +304,7 @@ impl Repository {
 }
 
 fn join<T>(task: thread::ScopedJoinHandle<'_, Result<T>>) -> Result<T> {
-    task.join()
-        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    task.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
 /// Splits NUL-separated text into groups of `N` fields.
@@ -343,11 +321,7 @@ pub(crate) fn records<const N: usize>(text: &str) -> impl Iterator<Item = [&str;
 
 fn upload(has_remote: bool, upstream: &str, track: &str) -> Result<Upload> {
     if upstream.is_empty() {
-        return Ok(if has_remote {
-            Upload::NotLinked
-        } else {
-            Upload::NoRemote
-        });
+        return Ok(if has_remote { Upload::NotLinked } else { Upload::NoRemote });
     }
     let upstream = upstream.to_owned();
     if track == "gone" {
@@ -361,11 +335,7 @@ fn upload(has_remote: bool, upstream: &str, track: &str) -> Result<Upload> {
             behind = number(count)?;
         }
     }
-    Ok(Upload::Linked {
-        upstream,
-        ahead,
-        behind,
-    })
+    Ok(Upload::Linked { upstream, ahead, behind })
 }
 
 /// Reads `git status --porcelain=v2 -z`.
@@ -382,16 +352,9 @@ fn parse_status(text: &str) -> Result<Vec<FileChange>> {
             "?" => 0,
             _ => continue,
         };
-        let path = rest
-            .splitn(fields + 1, ' ')
-            .nth(fields)
-            .ok_or_else(|| unexpected(entry))?;
+        let path = rest.splitn(fields + 1, ' ').nth(fields).ok_or_else(|| unexpected(entry))?;
         // The two status letters. New files have none: their path comes straight away.
-        let letters = if fields > 0 {
-            rest.as_bytes().get(..2).unwrap_or_default()
-        } else {
-            &[]
-        };
+        let letters = if fields > 0 { rest.as_bytes().get(..2).unwrap_or_default() } else { &[] };
         let has = |letter: u8| letters.contains(&letter);
         let kind = match marker {
             "?" => ChangeKind::New,
@@ -405,9 +368,7 @@ fn parse_status(text: &str) -> Result<Vec<FileChange>> {
         let previous = if marker == "2" { entries.next() } else { None };
         changes.push(FileChange {
             path: path.into(),
-            previous_path: previous
-                .filter(|_| kind == ChangeKind::Renamed)
-                .map(Into::into),
+            previous_path: previous.filter(|_| kind == ChangeKind::Renamed).map(Into::into),
             kind,
             tracked: marker != "?",
         });
@@ -421,9 +382,6 @@ fn number<T: std::str::FromStr>(text: &str) -> Result<T> {
 }
 
 fn unexpected(text: &str) -> Error {
-    Error::new(
-        ErrorKind::GitFailed,
-        "Git answered in a way this app doesn't understand.",
-    )
-    .with_detail(text)
+    Error::new(ErrorKind::GitFailed, "Git answered in a way this app doesn't understand.")
+        .with_detail(text)
 }

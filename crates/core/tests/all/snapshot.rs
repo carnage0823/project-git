@@ -31,13 +31,7 @@ fn keeps_all_work_without_disturbing_anything() {
     kept.sort_unstable();
     assert_eq!(
         kept,
-        [
-            "deleted.txt",
-            "renamed-new.txt",
-            "staged.txt",
-            "unstaged.txt",
-            "untracked.txt"
-        ]
+        ["deleted.txt", "renamed-new.txt", "staged.txt", "unstaged.txt", "untracked.txt"]
     );
 }
 
@@ -86,9 +80,7 @@ fn old_ones_are_forgotten() {
     let repo = TestRepo::with_commit();
     for number in 0..63 {
         repo.write("a.txt", &number.to_string());
-        open(&repo)
-            .take_snapshot(&format!("Number {number}"))
-            .unwrap();
+        open(&repo).take_snapshot(&format!("Number {number}")).unwrap();
     }
     let kept = open(&repo).snapshots().unwrap();
     assert_eq!((kept.len(), kept[0].reason.as_str()), (60, "Number 62"));
@@ -105,13 +97,8 @@ fn brings_back_one_file_that_an_agent_overwrote() {
     repo.write("later.txt", "made afterwards\n");
 
     let restore = |paths: Option<Vec<String>>| {
-        let action = Action::RestoreSnapshot {
-            id: snapshot.id.clone(),
-            paths,
-        };
-        let proposal = desk
-            .propose(open(&repo), Requester::Person, action)
-            .unwrap();
+        let action = Action::RestoreSnapshot { id: snapshot.id.clone(), paths };
+        let proposal = desk.propose(open(&repo), Requester::Person, action).unwrap();
         desk.approve(proposal.id).unwrap()
     };
     let read = |name| std::fs::read_to_string(repo.folder().join(name)).unwrap();
@@ -136,10 +123,7 @@ fn only_restores_real_snapshots() {
     let (desk, repo) = (ActionDesk::default(), TestRepo::with_commit());
     let id = repo.git(&["rev-parse", "HEAD"]);
     let action = Action::RestoreSnapshot { id, paths: None };
-    assert!(
-        desk.propose(open(&repo), Requester::Person, action)
-            .is_err()
-    );
+    assert!(desk.propose(open(&repo), Requester::Person, action).is_err());
 }
 
 #[test]
@@ -151,10 +135,7 @@ fn keeps_copies_by_itself_until_stopped() {
     let wait_for = |count| {
         let start = Instant::now();
         while open(&repo).snapshots().unwrap().len() < count {
-            assert!(
-                start.elapsed() < Duration::from_secs(20),
-                "no snapshot was made"
-            );
+            assert!(start.elapsed() < Duration::from_secs(20), "no snapshot was made");
             std::thread::sleep(every);
         }
     };

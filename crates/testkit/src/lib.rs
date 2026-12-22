@@ -47,7 +47,7 @@ impl TestRepo {
     pub fn ahead_and_behind() -> Self {
         let repo = Self::with_commit();
         let remote = repo.beside("remote.git");
-        repo.git(&["init", "--quiet", "--bare", path(&remote)]);
+        repo.git(&["init", "--quiet", "--bare", "--initial-branch=main", path(&remote)]);
         repo.git(&["remote", "add", "origin", path(&remote)]);
         repo.commit_file("theirs.txt", "theirs\n", "Their commit");
         repo.git(&["push", "--quiet", "--set-upstream", "origin", "main"]);
@@ -62,12 +62,7 @@ impl TestRepo {
     pub fn every_file_state() -> Self {
         let repo = Self::empty();
         repo.write(".gitignore", "*.log\n");
-        for name in [
-            "staged.txt",
-            "unstaged.txt",
-            "deleted.txt",
-            "renamed-old.txt",
-        ] {
+        for name in ["staged.txt", "unstaged.txt", "deleted.txt", "renamed-old.txt"] {
             repo.write(name, &format!("original contents of {name}\n"));
         }
         repo.git(&["add", "--all"]);
@@ -150,12 +145,7 @@ impl TestRepo {
     /// Untracked files whose names are easy to mishandle. Returns the names.
     pub fn unusual_file_names() -> (Self, Vec<&'static str>) {
         let repo = Self::with_commit();
-        let mut names = vec![
-            "with space.txt",
-            "-starts-with-dash.txt",
-            "हिन्दी.txt",
-            "🎉.txt",
-        ];
+        let mut names = vec!["with space.txt", "-starts-with-dash.txt", "हिन्दी.txt", "🎉.txt"];
         // Windows does not allow these characters in file names.
         if cfg!(unix) {
             names.extend(["line\nbreak.txt", "quote\".txt", "tab\t.txt"]);
@@ -205,17 +195,11 @@ impl TestRepo {
             "git {args:?} failed: {}",
             String::from_utf8_lossy(&output.stderr)
         );
-        String::from_utf8(output.stdout)
-            .expect("UTF-8 output")
-            .trim_end()
-            .to_owned()
+        String::from_utf8(output.stdout).expect("UTF-8 output").trim_end().to_owned()
     }
 
     fn git_expecting_failure(&self, args: &[&str]) {
-        assert!(
-            !self.run(args).status.success(),
-            "git {args:?} should have failed"
-        );
+        assert!(!self.run(args).status.success(), "git {args:?} should have failed");
     }
 
     fn run(&self, args: &[&str]) -> Output {
@@ -247,17 +231,10 @@ impl TestRepo {
 fn program() -> &'static Path {
     static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
     PROGRAM.get_or_init(|| {
-        let output = Command::new("git")
-            .arg("--exec-path")
-            .output()
-            .expect("Git is installed");
+        let output = Command::new("git").arg("--exec-path").output().expect("Git is installed");
         let folder = String::from_utf8(output.stdout).expect("UTF-8 path");
         let direct = Path::new(folder.trim_end()).join("git");
-        if cfg!(target_os = "macos") && direct.is_file() {
-            direct
-        } else {
-            "git".into()
-        }
+        if cfg!(target_os = "macos") && direct.is_file() { direct } else { "git".into() }
     })
 }
 

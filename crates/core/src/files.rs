@@ -71,11 +71,7 @@ impl Repository {
             }
             // Describes a link itself, not what it leads to.
             let details = item.metadata().map_err(unreadable)?;
-            let path = if path.is_empty() {
-                name.clone()
-            } else {
-                format!("{path}/{name}")
-            };
+            let path = if path.is_empty() { name.clone() } else { format!("{path}/{name}") };
             entries.push(Entry {
                 kind: if details.is_symlink() {
                     EntryKind::Link
@@ -123,22 +119,14 @@ impl Repository {
                 source: format!("data:{kind};base64,{}", STANDARD.encode(bytes)),
             },
             None if is_binary(&bytes) => FilePreview::Binary { size },
-            None => FilePreview::Text {
-                text: String::from_utf8_lossy(&bytes).into_owned(),
-            },
+            None => FilePreview::Text { text: String::from_utf8_lossy(&bytes).into_owned() },
         })
     }
 
     /// Files whose path contains `text`, leaving out ignored ones.
     pub fn find_files(&self, text: &str) -> Result<Vec<String>> {
         let wanted = text.to_lowercase();
-        let list = self.ask(&[
-            "ls-files",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-            "-z",
-        ])?;
+        let list = self.ask(&["ls-files", "--cached", "--others", "--exclude-standard", "-z"])?;
         let mut found: Vec<String> = list
             .split_terminator('\0')
             .filter(|path| path.to_lowercase().contains(&wanted))
@@ -155,11 +143,7 @@ impl Repository {
     }
 
     fn ignored_in(&self, path: &str) -> Result<HashSet<String>> {
-        let folder = if path.is_empty() {
-            ".".to_owned()
-        } else {
-            format!("{path}/")
-        };
+        let folder = if path.is_empty() { ".".to_owned() } else { format!("{path}/") };
         let list = self.ask(&[
             "--literal-pathspecs",
             "ls-files",
@@ -171,10 +155,8 @@ impl Repository {
             "--",
             &folder,
         ])?;
-        let ignored: HashSet<String> = list
-            .split_terminator('\0')
-            .map(|item| item.trim_end_matches('/').into())
-            .collect();
+        let ignored: HashSet<String> =
+            list.split_terminator('\0').map(|item| item.trim_end_matches('/').into()).collect();
         // Inside an ignored folder, Git only names the folder itself.
         if !path.is_empty() && ignored.contains(path) {
             let folder = self.inside(path)?;
@@ -202,10 +184,7 @@ impl Repository {
         let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
         let folder = self.inside(folder)?;
         if name.is_empty() || name == "." || name == ".." || name.eq_ignore_ascii_case(".git") {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
-                "That is outside this project.",
-            ));
+            return Err(Error::new(ErrorKind::InvalidInput, "That is outside this project."));
         }
         fs::remove_file(folder.join(name)).map_err(crate::error::unwritable)
     }

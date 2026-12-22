@@ -42,7 +42,7 @@
 2. *(Done)* Open a project: branches, working folders, status and live refresh.
 3. *(Done)* Files, previews, changes, history and comparisons.
 4. *(Done)* Snapshots and undo, before any action that changes files.
-5. GitHub accounts, before upload and get updates.
+5. *(Done)* GitHub accounts, before upload and get updates.
 6. Everyday actions, Hidden from Git, conflict screen and pre-upload check.
 7. Accessibility, documentation, demo project, and installers for macOS, Windows and Linux.
 Each step ends with passing tests, a runnable app and an honest list of limitations.

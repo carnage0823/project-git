@@ -5,6 +5,7 @@
 | `src/` | The interface, in React. Decides nothing about Git. |
 | `src-tauri/` | The desktop shell. Passes requests to the core. |
 | `crates/core/` | All Git logic and every safety rule. |
+| `crates/github/` | GitHub accounts, and tokens in the system keychain. |
 | `crates/testkit/` | Throwaway repositories in awkward states, for tests. |
 
 `src/api.ts` is the only interface file that talks to Rust. Its types mirror those in the core.
@@ -45,6 +46,16 @@ are left out, so the app refuses to discard or replace those.
 - Credentials in web addresses are removed from error details.
 - The `core.fsmonitor` program that a repository can name in its settings is never run.
   Git hooks are not blocked, because people rely on them.
+
+## Accounts
+
+A project remembers its account in its own Git settings (`branchboard.account`), together with the
+name and email for commits. The computer's global Git settings are never changed.
+
+When Git needs a login, it gets the token through an environment variable, only for
+`https://github.com`, and only for that one command. The system's saved logins are ignored for that
+command, so that Git can't quietly use another account. If the keychain is not available, signing in
+fails: tokens are never kept anywhere less safe.
 
 ## Main choices
 

@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/testkit", "src-tauri"]
+members = ["crates/core", "crates/github", "crates/testkit", "src-tauri"]
 # Plain `cargo test` covers the Git logic; the desktop shell is built explicitly.
-default-members = ["crates/core", "crates/testkit"]
+default-members = ["crates/core", "crates/github", "crates/testkit"]
 
 [workspace.package]
 version = "0.1.0"

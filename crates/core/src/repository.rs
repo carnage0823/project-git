@@ -6,11 +6,7 @@ use crate::{Error, ErrorKind, Git, Result};
 
 /// What a working folder currently has checked out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Head {
     Branch {
         name: String,
@@ -47,20 +43,21 @@ impl Repository {
     /// Opens the repository that contains `folder`.
     pub fn open(git: Git, folder: &Path) -> Result<Self> {
         let folder = folder.canonicalize().map_err(|error| {
-            Error::new(
-                ErrorKind::FolderUnavailable,
-                "That folder could not be opened.",
-            )
-            .with_detail(&error.to_string())
+            Error::new(ErrorKind::FolderUnavailable, "That folder could not be opened.")
+                .with_detail(&error.to_string())
         })?;
         // Two calls, because a folder name may itself contain a line break.
         let top = find(&git, &folder, "--show-toplevel")?;
         let shared_data = find(&git, &folder, "--git-common-dir")?;
-        Ok(Self {
-            git,
-            folder: top,
-            shared_data,
-        })
+        Ok(Self { git, folder: top, shared_data })
+    }
+
+    /// Starts using Git in a folder that isn't part of a project yet.
+    pub fn create(git: &Git, folder: &Path) -> Result<()> {
+        if find(git, folder, "--show-toplevel").is_ok() {
+            return Err(Error::new(ErrorKind::InvalidInput, "This folder already uses Git."));
+        }
+        git.change(folder, &["-c", "init.defaultBranch=main", "init", "--quiet"]).map(|_| ())
     }
 
     /// Folders to watch in order to notice every change to this project.
@@ -71,20 +68,14 @@ impl Repository {
             .filter(|item| item.exists)
             .map(|item| item.folder)
             .collect();
-        if !folders
-            .iter()
-            .any(|folder| self.shared_data.starts_with(folder))
-        {
+        if !folders.iter().any(|folder| self.shared_data.starts_with(folder)) {
             folders.push(self.shared_data.clone());
         }
         Ok(folders)
     }
 
     pub fn head(&self) -> Result<Head> {
-        let branch = self.git.run(
-            &self.folder,
-            &["symbolic-ref", "--quiet", "--short", "HEAD"],
-        )?;
+        let branch = self.git.run(&self.folder, &["symbolic-ref", "--quiet", "--short", "HEAD"])?;
         let commit = self.resolve_commit("HEAD")?;
         let name = branch.stdout.trim_end().to_owned();
         match (branch.status.success(), commit) {
@@ -104,18 +95,9 @@ impl Repository {
         let commit = format!("{name}^{{commit}}");
         let output = self.git.run(
             &self.folder,
-            &[
-                "rev-parse",
-                "--verify",
-                "--quiet",
-                "--end-of-options",
-                &commit,
-            ],
+            &["rev-parse", "--verify", "--quiet", "--end-of-options", &commit],
         )?;
-        Ok(output
-            .status
-            .success()
-            .then(|| output.stdout.trim_end().to_owned()))
+        Ok(output.status.success().then(|| output.stdout.trim_end().to_owned()))
     }
 }
 
@@ -136,10 +118,7 @@ fn find(git: &Git, folder: &Path, what: &str) -> Result<PathBuf> {
             "This folder holds only Git's own data. Open the folder with the project's files.",
         )
     } else {
-        (
-            ErrorKind::NotARepository,
-            "This folder isn't a Git project yet.",
-        )
+        (ErrorKind::NotARepository, "This folder isn't a Git project yet.")
     };
     Err(Error::new(kind, message).with_detail(&output.stderr))
 }

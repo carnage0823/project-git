@@ -14,6 +14,8 @@ account, and is free and open source. The name is provisional.
 - History with a branch graph, and comparing two branches, including where they would clash
 - Creating and switching branches: preview, approve, undo
 - Discarding changes, with safety copies of uncommitted work and a list of what can be undone
+- Several GitHub accounts at once, each project remembering its own
+- Downloading an online project, and starting to use Git in a plain folder
 - Light and dark themes
 
 Everything else in the [roadmap](docs/roadmap.md) is still to be built.
@@ -40,6 +42,14 @@ cargo test          # Git logic
 cargo test -p branchboard   # window and core together
 cargo clippy --workspace --all-targets
 ```
+
+## GitHub sign-in
+
+People sign in with a token, which works without any setup. To offer signing in through the
+browser too, register an OAuth app on GitHub with the device flow turned on, and set its client ID
+when building: `BRANCHBOARD_GITHUB_CLIENT_ID=… npm run tauri build`. The ID is not a secret.
+
+## Make an installer
 
 `npm run tauri build` makes an installer for the system you are on.
 

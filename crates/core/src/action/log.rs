@@ -52,10 +52,7 @@ impl Log {
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
-        Self {
-            file: Some(file),
-            entries,
-        }
+        Self { file: Some(file), entries }
     }
 
     pub fn find(&self, id: u64) -> Option<&Entry> {
@@ -71,10 +68,7 @@ impl Log {
         undo: Option<Undo>,
     ) -> Option<u64> {
         let id = self.entries.last().map_or(0, |last| last.id) + 1;
-        let time = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
+        let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
         let can_undo = undo.is_some();
         self.entries.push(Entry {
             id,
@@ -99,11 +93,7 @@ impl Log {
     }
 
     pub fn list(&self, folder: &Path) -> Vec<Done> {
-        let entries = self
-            .entries
-            .iter()
-            .rev()
-            .filter(|entry| entry.folder == folder);
+        let entries = self.entries.iter().rev().filter(|entry| entry.folder == folder);
         entries
             .map(|entry| Done {
                 id: entry.id,

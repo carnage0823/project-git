@@ -3,6 +3,7 @@
 //! Every change goes through [`action::ActionDesk`], whoever asks for it. This crate
 //! has no knowledge of the desktop shell, so all of it can be tested on its own.
 
+pub mod account;
 pub mod action;
 pub mod diff;
 mod error;

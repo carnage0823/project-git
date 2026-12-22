@@ -33,17 +33,11 @@ pub struct GitVersion {
 
 impl GitVersion {
     /// The first version whose `merge-tree` can predict conflicts without touching files.
-    pub const MINIMUM: Self = Self {
-        major: 2,
-        minor: 38,
-    };
+    pub const MINIMUM: Self = Self { major: 2, minor: 38 };
 
     fn parse(text: &str) -> Option<Self> {
         let mut numbers = text.trim().strip_prefix("git version ")?.split('.');
-        Some(Self {
-            major: numbers.next()?.parse().ok()?,
-            minor: numbers.next()?.parse().ok()?,
-        })
+        Some(Self { major: numbers.next()?.parse().ok()?, minor: numbers.next()?.parse().ok()? })
     }
 }
 
@@ -86,11 +80,8 @@ impl Git {
         let output = git.run(Path::new("."), &["--version"])?;
         // Without Apple's developer tools, macOS has a `git` that only prints a notice.
         let version = GitVersion::parse(&output.stdout).ok_or_else(|| {
-            Error::new(
-                ErrorKind::GitMissing,
-                "Git is not ready to use on this computer.",
-            )
-            .with_detail(&output.stderr)
+            Error::new(ErrorKind::GitMissing, "Git is not ready to use on this computer.")
+                .with_detail(&output.stderr)
         })?;
         if version < GitVersion::MINIMUM {
             return Err(Error::new(
@@ -136,11 +127,7 @@ impl Git {
             .env("GIT_TERMINAL_PROMPT", "0")
             // Reading status must not take locks that an agent working here needs.
             .env("GIT_OPTIONAL_LOCKS", "0")
-            .stdin(if extra.input.is_some() {
-                Stdio::piped()
-            } else {
-                Stdio::null()
-            })
+            .stdin(if extra.input.is_some() { Stdio::piped() } else { Stdio::null() })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         for variable in REDIRECTING_VARIABLES {
@@ -150,10 +137,7 @@ impl Git {
             command
                 .env("GIT_INDEX_FILE", index)
                 // Snapshots are the app's own, so they need no name from the person.
-                .envs([
-                    ("GIT_AUTHOR_NAME", "Branchboard"),
-                    ("GIT_COMMITTER_NAME", "Branchboard"),
-                ])
+                .envs([("GIT_AUTHOR_NAME", "Branchboard"), ("GIT_COMMITTER_NAME", "Branchboard")])
                 .envs([
                     ("GIT_AUTHOR_EMAIL", "app@localhost"),
                     ("GIT_COMMITTER_EMAIL", "app@localhost"),
@@ -171,10 +155,7 @@ impl Git {
             if folder.is_dir() {
                 Error::new(ErrorKind::GitMissing, "Git was not found on this computer.")
             } else {
-                Error::new(
-                    ErrorKind::FolderUnavailable,
-                    "That folder could not be opened.",
-                )
+                Error::new(ErrorKind::FolderUnavailable, "That folder could not be opened.")
             }
             .with_detail(&error.to_string())
         })?;
@@ -197,10 +178,8 @@ impl Git {
         if output.status.success() {
             Ok(output.stdout.trim_end_matches(['\r', '\n']).to_owned())
         } else {
-            Err(
-                Error::new(ErrorKind::GitFailed, "Git could not complete this step.")
-                    .with_detail(&output.stderr),
-            )
+            Err(Error::new(ErrorKind::GitFailed, "Git could not complete this step.")
+                .with_detail(&output.stderr))
         }
     }
 
@@ -215,11 +194,12 @@ impl Git {
         args: &[&str],
         extra: &Extra,
     ) -> Result<String> {
-        Self {
-            timeout: CHANGE_TIMEOUT,
-            ..self.clone()
-        }
-        .read_with(folder, args, extra)
+        self.patient().read_with(folder, args, extra)
+    }
+
+    /// For commands that may rightly take long.
+    pub(crate) fn patient(&self) -> Self {
+        Self { timeout: CHANGE_TIMEOUT, ..self.clone() }
     }
 
     fn collect(&self, mut child: Child) -> Result<Output> {
@@ -232,11 +212,7 @@ impl Git {
             let stderr = self.wait_for(&stderr, deadline)?;
             loop {
                 if let Some(status) = child.try_wait().map_err(read_failure)? {
-                    return Ok(Output {
-                        status,
-                        stdout,
-                        stderr,
-                    });
+                    return Ok(Output { status, stdout, stderr });
                 }
                 if Instant::now() >= deadline {
                     return Err(timed_out());
@@ -291,10 +267,7 @@ impl Git {
 }
 
 fn timed_out() -> Error {
-    Error::new(
-        ErrorKind::TimedOut,
-        "Git took too long to answer, so it was stopped.",
-    )
+    Error::new(ErrorKind::TimedOut, "Git took too long to answer, so it was stopped.")
 }
 
 fn read_failure(error: std::io::Error) -> Error {
@@ -320,20 +293,14 @@ mod tests {
 
     #[test]
     fn stops_a_command_that_takes_too_long() {
-        let git = Git {
-            timeout: Duration::ZERO,
-            ..Git::locate().unwrap()
-        };
+        let git = Git { timeout: Duration::ZERO, ..Git::locate().unwrap() };
         let error = git.run(Path::new("."), &["--version"]).err().unwrap();
         assert_eq!(error.kind, ErrorKind::TimedOut);
     }
 
     #[test]
     fn refuses_output_over_the_limit() {
-        let git = Git {
-            max_output: 4,
-            ..Git::locate().unwrap()
-        };
+        let git = Git { max_output: 4, ..Git::locate().unwrap() };
         let error = git.run(Path::new("."), &["--version"]).err().unwrap();
         assert_eq!(error.kind, ErrorKind::OutputTooLarge);
     }

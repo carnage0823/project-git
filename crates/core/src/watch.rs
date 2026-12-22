@@ -31,9 +31,7 @@ impl ProjectWatcher {
         })
         .map_err(failed)?;
         for folder in folders {
-            watcher
-                .watch(folder, RecursiveMode::Recursive)
-                .map_err(failed)?;
+            watcher.watch(folder, RecursiveMode::Recursive).map_err(failed)?;
         }
         thread::spawn(move || {
             while changes.recv().is_ok() {
@@ -56,9 +54,7 @@ fn matters(event: &Event) -> bool {
     !matches!(event.kind, EventKind::Access(_))
         && (event.paths.is_empty()
             || event.paths.iter().any(|path| {
-                let temporary = path
-                    .extension()
-                    .is_some_and(|extension| extension == "lock");
+                let temporary = path.extension().is_some_and(|extension| extension == "lock");
                 let mut parts = path.components().map(|part| part.as_os_str());
                 // Git's own storage. Anything visible also changes a file elsewhere.
                 let storage = parts.any(|part| part == ".git")

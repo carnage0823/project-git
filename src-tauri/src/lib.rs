@@ -1,17 +1,23 @@
 //! The desktop shell: passes requests from the window to the core, and holds no Git logic.
 
-use std::path::Path;
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
+use branchboard_core::account::{self, Account, Accounts, Identity};
 use branchboard_core::action::{Action, ActionDesk, Done, Outcome, Proposal, Requester};
 use branchboard_core::diff::{CommitDetails, Comparison, DiffSource, FileDiff, HistoryQuery};
 use branchboard_core::files::{Entry, FilePreview};
 use branchboard_core::overview::{Commit, FileChange, Overview};
 use branchboard_core::snapshot::{Snapshot, SnapshotKeeper};
-use branchboard_core::{Git, GitVersion, ProjectWatcher, Repository, Result};
+use branchboard_core::{Error, ErrorKind, Git, GitVersion, ProjectWatcher, Repository, Result};
+use branchboard_github::{AccountStore, CanSee, Details, GitHub, Keychain, SignIn, SignInProgress};
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Builder, Emitter, Manager, Runtime, State};
 
+/// Set when building, once the app is registered with GitHub. Until then people sign in
+/// with a token.
+const GITHUB_CLIENT_ID: Option<&str> = option_env!("BRANCHBOARD_GITHUB_CLIENT_ID");
 const SNAPSHOT_EVERY: Duration = Duration::from_secs(5 * 60);
 
 /// Work that goes on for the project on screen. Replacing it stops the previous one's.
@@ -105,20 +111,12 @@ fn watch_project<R: Runtime>(
     })?;
     let keeper = if snapshots {
         let mut folders = Vec::new();
-        for item in project
-            .working_folders()?
-            .into_iter()
-            .filter(|item| item.exists)
-        {
+        for item in project.working_folders()?.into_iter().filter(|item| item.exists) {
             folders.push(open(&item.folder)?);
         }
-        Some(SnapshotKeeper::start(
-            folders,
-            SNAPSHOT_EVERY,
-            move |error| {
-                let _ = app.emit("snapshot-failed", error);
-            },
-        ))
+        Some(SnapshotKeeper::start(folders, SNAPSHOT_EVERY, move |error| {
+            let _ = app.emit("snapshot-failed", error);
+        }))
     } else {
         None
     };
@@ -164,10 +162,145 @@ fn cancel_action(desk: State<'_, ActionDesk>, id: u64) {
     desk.cancel(id);
 }
 
+type Store<'a> = State<'a, Arc<AccountStore>>;
+
+#[tauri::command(async)]
+fn read_identity(folder: &Path) -> Result<Identity> {
+    open(folder)?.identity()
+}
+
+/// Asks the online copy what is new. Changes none of the person's files or branches.
+#[tauri::command(async)]
+fn check_online(store: Store<'_>, folder: &Path) -> Result<()> {
+    open(folder)?.check_online(&**store)
+}
+
+/// Copies an online project to this computer, and returns its folder.
+#[tauri::command(async)]
+fn clone_project(
+    store: Store<'_>,
+    desk: State<'_, ActionDesk>,
+    address: &str,
+    parent: &Path,
+    account: Option<String>,
+) -> Result<PathBuf> {
+    let access = account.as_deref().map(|id| store.access(id)).transpose()?;
+    let folder = account::clone(&git()?, address, parent, access.as_ref())?;
+    if account.is_some() {
+        // Choosing the account and pressing Download approved exactly this.
+        let action = Action::UseAccount { id: account };
+        let proposal = desk.propose(open(&folder)?, Requester::Person, action)?;
+        desk.approve(proposal.id)?;
+    }
+    Ok(folder)
+}
+
+/// Starts using Git in an ordinary folder.
+#[tauri::command(async)]
+fn start_project(folder: &Path) -> Result<()> {
+    Repository::create(&git()?, folder)
+}
+
+#[tauri::command(async)]
+fn list_accounts(store: Store<'_>) -> Vec<Account> {
+    store.list()
+}
+
+#[tauri::command(async)]
+fn add_account(store: Store<'_>, label: &str, token: &str) -> Result<Account> {
+    store.add(label, token)
+}
+
+#[tauri::command(async)]
+fn update_account(store: Store<'_>, id: &str, details: Details) -> Result<()> {
+    store.update(id, details)
+}
+
+#[tauri::command(async)]
+fn remove_account(store: Store<'_>, id: &str) -> Result<()> {
+    store.remove(id)
+}
+
+#[tauri::command(async)]
+fn who_can_see(store: Store<'_>, address: &str) -> Vec<CanSee> {
+    store.who_can_see(address)
+}
+
+/// The browser sign-in in progress. Its secret part never reaches the window.
+#[derive(Default)]
+struct SigningIn(Mutex<Option<SignIn>>);
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SignInCode {
+    code: String,
+    seconds: u64,
+}
+
+#[tauri::command(async)]
+fn can_sign_in_with_browser(store: Store<'_>) -> bool {
+    store.github().has_browser_sign_in()
+}
+
+#[tauri::command(async)]
+fn start_sign_in(store: Store<'_>, signing_in: State<'_, SigningIn>) -> Result<SignInCode> {
+    let started = store.github().start_sign_in()?;
+    let code = SignInCode { code: started.user_code.clone(), seconds: started.interval };
+    *signing_in.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(started);
+    Ok(code)
+}
+
+/// Returns the account once the person has finished in the browser.
+#[tauri::command(async)]
+fn check_sign_in(
+    store: Store<'_>,
+    signing_in: State<'_, SigningIn>,
+    label: &str,
+) -> Result<Option<Account>> {
+    let started = signing_in.0.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let Some(started) = started else { return Ok(None) };
+    match store.github().check_sign_in(&started)? {
+        SignInProgress::Waiting { .. } => Ok(None),
+        SignInProgress::Done { token } => store.add(label, &token).map(Some),
+    }
+}
+
+/// Web pages that the window may open. It can't ask for any others.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Page {
+    GetGit,
+    Tokens,
+    SignIn,
+}
+
+#[tauri::command(async)]
+fn open_page(page: Page) -> Result<()> {
+    let address = match page {
+        Page::GetGit => "https://git-scm.com/downloads",
+        Page::Tokens => {
+            "https://github.com/settings/tokens/new?scopes=repo,workflow&description=Branchboard"
+        }
+        Page::SignIn => "https://github.com/login/device",
+    };
+    tauri_plugin_opener::open_url(address, None::<&str>).map_err(|error| not_opened(&error))
+}
+
+/// Shows a project's folder in Finder, File Explorer or the like.
+#[tauri::command(async)]
+fn show_folder(folder: &Path) -> Result<()> {
+    let folder = open(folder)?.overview()?.folder;
+    tauri_plugin_opener::reveal_item_in_dir(folder).map_err(|error| not_opened(&error))
+}
+
+fn not_opened(error: &tauri_plugin_opener::Error) -> Error {
+    Error::new(ErrorKind::FolderUnavailable, "This computer could not open it.")
+        .with_detail(&error.to_string())
+}
+
 fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
-    builder
-        .manage(Watching::default())
-        .invoke_handler(tauri::generate_handler![
+    builder.manage(Watching::default()).manage(SigningIn::default()).invoke_handler(
+        tauri::generate_handler![
             check_git,
             read_project,
             read_commits,
@@ -185,16 +318,36 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             propose_action,
             propose_undo,
             approve_action,
-            cancel_action
-        ])
+            cancel_action,
+            read_identity,
+            check_online,
+            clone_project,
+            start_project,
+            list_accounts,
+            add_account,
+            update_account,
+            remove_account,
+            who_can_see,
+            can_sign_in_with_browser,
+            start_sign_in,
+            check_sign_in,
+            open_page,
+            show_folder,
+        ],
+    )
 }
 
 pub fn run() {
     with_commands(Builder::default())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let file = app.path().app_data_dir()?.join("done.json");
-            app.manage(ActionDesk::with_log(file));
+            let folder = app.path().app_data_dir()?;
+            let github = GitHub::new(GITHUB_CLIENT_ID);
+            let file = folder.join("accounts.json");
+            let accounts = Arc::new(AccountStore::open(file, Box::new(Keychain), github)?);
+            let desk = ActionDesk::with_log(folder.join("done.json"));
+            app.manage(desk.with_accounts(accounts.clone()));
+            app.manage(accounts);
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -203,6 +356,8 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use branchboard_testkit::TestRepo;
     use serde_json::{Value, json};
     use tauri::ipc::{CallbackFn, InvokeBody};
@@ -216,15 +371,10 @@ mod tests {
             .manage(super::ActionDesk::default())
             .build(mock_context(noop_assets()))
             .unwrap();
-        let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
-            .build()
-            .unwrap();
+        let window =
+            tauri::WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
         let send = |command: &str, body: Value| -> Result<Value, Value> {
-            let origin = if cfg!(windows) {
-                "http://tauri.localhost"
-            } else {
-                "tauri://localhost"
-            };
+            let origin = if cfg!(windows) { "http://tauri.localhost" } else { "tauri://localhost" };
             let request = InvokeRequest {
                 cmd: command.into(),
                 callback: CallbackFn(0),
@@ -244,26 +394,36 @@ mod tests {
         assert_eq!(info["head"], json!({ "kind": "branch", "name": "main" }));
 
         let action = json!({ "type": "createBranch", "name": "idea" });
-        let proposal = send(
-            "propose_action",
-            json!({ "folder": folder, "action": action }),
-        )
-        .unwrap();
+        let proposal =
+            send("propose_action", json!({ "folder": folder, "action": action })).unwrap();
         assert_eq!(proposal["requester"], json!({ "kind": "person" }));
         assert_eq!(proposal["preview"]["canUndo"], true);
         assert!(proposal["preview"]["whatHappens"].is_array());
         assert!(proposal["preview"]["gitCommands"].is_array());
 
         let outcome = send("approve_action", json!({ "id": proposal["id"] })).unwrap();
-        let undo = send(
-            "propose_undo",
-            json!({ "folder": folder, "undoId": outcome["undoId"] }),
-        )
-        .unwrap();
+        let undo =
+            send("propose_undo", json!({ "folder": folder, "undoId": outcome["undoId"] })).unwrap();
         send("cancel_action", json!({ "id": undo["id"] })).unwrap();
         let error = send("approve_action", json!({ "id": undo["id"] })).unwrap_err();
         assert_eq!(error["kind"], "unknownProposal");
         assert!(error["message"].is_string());
         assert_eq!(repo.git(&["branch", "--list", "idea"]).trim(), "idea");
+    }
+
+    /// The window calls commands by name, so nothing else would notice a missing one.
+    #[test]
+    fn every_command_the_window_uses_exists() {
+        let quoted_after = |text: &str, marker: &str| -> BTreeSet<String> {
+            let parts = text.split(marker).skip(1);
+            parts
+                .filter_map(|part| Some(part.split_once('"')?.1.split_once('"')?.0.into()))
+                .collect()
+        };
+        let used = quoted_after(include_str!("../../src/api.ts"), "invoke<");
+        let source = include_str!("lib.rs");
+        let list = source.split_once("generate_handler![").unwrap().1.split_once(']').unwrap().0;
+        let offered = list.split(',').map(|name| name.trim().to_owned());
+        assert_eq!(used, offered.filter(|name| !name.is_empty()).collect());
     }
 }

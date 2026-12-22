@@ -144,13 +144,8 @@ impl Repository {
 
     pub fn compare(&self, ours: &str, theirs: &str) -> Result<Comparison> {
         let (ours, theirs) = (self.commit(ours)?, self.commit(theirs)?);
-        let found = self
-            .git
-            .run(&self.folder, &["merge-base", &ours, &theirs])?;
-        let base = found
-            .status
-            .success()
-            .then(|| found.stdout.trim_end().to_owned());
+        let found = self.git.run(&self.folder, &["merge-base", &ours, &theirs])?;
+        let base = found.status.success().then(|| found.stdout.trim_end().to_owned());
         let start = match &base {
             Some(base) => base.clone(),
             None => self.empty_tree()?,
@@ -194,52 +189,27 @@ impl Repository {
     }
 
     pub(crate) fn try_combining(&self, ours: &str, theirs: &str) -> Result<Combining> {
-        let args = [
-            "merge-tree",
-            "--write-tree",
-            "--name-only",
-            "--no-messages",
-            "-z",
-            ours,
-            theirs,
-        ];
+        let args =
+            ["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", ours, theirs];
         let output = self.git.run(&self.folder, &args)?;
         Ok(match output.status.code() {
             Some(0) => Combining::Clean,
             // The first item is the trial result; the rest are the files that clash.
             Some(1) => Combining::Clashes {
-                files: output
-                    .stdout
-                    .split_terminator('\0')
-                    .skip(1)
-                    .map(Into::into)
-                    .collect(),
+                files: output.stdout.split_terminator('\0').skip(1).map(Into::into).collect(),
             },
             _ => Combining::Unknown,
         })
     }
 
     fn changes_between(&self, old: &str, new: &str) -> Result<Vec<FileChange>> {
-        let args = [
-            "diff",
-            "--no-ext-diff",
-            "--name-status",
-            "--find-renames",
-            "-z",
-            old,
-            new,
-            "--",
-        ];
+        let args =
+            ["diff", "--no-ext-diff", "--name-status", "--find-renames", "-z", old, new, "--"];
         let text = self.ask(&args)?;
         let mut parts = text.split_terminator('\0');
         let mut changes = Vec::new();
         while let Some(status) = parts.next() {
-            let mut path = || {
-                parts
-                    .next()
-                    .map(str::to_owned)
-                    .ok_or_else(|| confusing(status))
-            };
+            let mut path = || parts.next().map(str::to_owned).ok_or_else(|| confusing(status));
             let first = path()?;
             let (kind, previous_path, path) = match status.as_bytes().first() {
                 Some(b'A') => (ChangeKind::New, None, first),
@@ -247,12 +217,7 @@ impl Repository {
                 Some(b'R') => (ChangeKind::Renamed, Some(first), path()?),
                 _ => (ChangeKind::Edited, None, first),
             };
-            changes.push(FileChange {
-                path,
-                previous_path,
-                kind,
-                tracked: true,
-            });
+            changes.push(FileChange { path, previous_path, kind, tracked: true });
         }
         Ok(changes)
     }
@@ -301,18 +266,10 @@ impl Repository {
         let lines: Vec<_> = (1..)
             .zip(text.lines())
             .take(MAX_LINES)
-            .map(|(number, line)| DiffLine {
-                old: None,
-                new: Some(number),
-                text: line.into(),
-            })
+            .map(|(number, line)| DiffLine { old: None, new: Some(number), text: line.into() })
             .collect();
         let shortened = text.lines().nth(MAX_LINES).is_some() || bytes.len() as u64 == MAX_NEW_FILE;
-        let parts = if lines.is_empty() {
-            vec![]
-        } else {
-            vec![DiffPart { lines }]
-        };
+        let parts = if lines.is_empty() { vec![] } else { vec![DiffPart { lines }] };
         Ok(FileDiff::Text { parts, shortened })
     }
 }
@@ -325,10 +282,7 @@ fn parse_diff(text: &str) -> Result<FileDiff> {
     // Not `lines()`, which would also remove a carriage return that belongs to the file.
     for (count, line) in text.split('\n').enumerate() {
         if count >= MAX_LINES {
-            return Ok(FileDiff::Text {
-                parts,
-                shortened: true,
-            });
+            return Ok(FileDiff::Text { parts, shortened: true });
         }
         if line.starts_with("diff --git ") {
             in_header = true;
@@ -355,26 +309,17 @@ fn parse_diff(text: &str) -> Result<FileDiff> {
             }
         }
     }
-    Ok(FileDiff::Text {
-        parts,
-        shortened: false,
-    })
+    Ok(FileDiff::Text { parts, shortened: false })
 }
 
 /// Reads the line numbers from `12,5 +14,6 @@ ...`.
 fn starts(position: &str) -> Option<(u32, u32)> {
     let mut sides = position.split(' ');
     let first = |side: &str| side.split(',').next()?.parse().ok();
-    Some((
-        first(sides.next()?)?,
-        first(sides.next()?.strip_prefix('+')?)?,
-    ))
+    Some((first(sides.next()?)?, first(sides.next()?.strip_prefix('+')?)?))
 }
 
 fn confusing(text: &str) -> Error {
-    Error::new(
-        ErrorKind::GitFailed,
-        "Git answered in a way this app doesn't understand.",
-    )
-    .with_detail(text)
+    Error::new(ErrorKind::GitFailed, "Git answered in a way this app doesn't understand.")
+        .with_detail(text)
 }

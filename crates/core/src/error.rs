@@ -20,6 +20,12 @@ pub enum ErrorKind {
     GitFailed,
     WatchFailed,
     NotWritable,
+    SignedOut,
+    /// The account in use may not see the online copy.
+    NoAccess,
+    OnlineIsNewer,
+    Offline,
+    Keychain,
 }
 
 /// A failure that can be shown to a person who does not know Git.
@@ -35,11 +41,7 @@ pub struct Error {
 
 impl Error {
     pub fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
-        Self {
-            kind,
-            message: message.into(),
-            detail: None,
-        }
+        Self { kind, message: message.into(), detail: None }
     }
 
     pub fn with_detail(mut self, detail: &str) -> Self {
@@ -91,12 +93,7 @@ mod tests {
 
     #[test]
     fn leaves_ordinary_text_alone() {
-        for text in [
-            "",
-            "no url, a@b.c",
-            "https://github.com/a/b",
-            "ends with ://",
-        ] {
+        for text in ["", "no url, a@b.c", "https://github.com/a/b", "ends with ://"] {
             assert_eq!(redact_credentials(text), text);
         }
     }

@@ -2,7 +2,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
-import type { Branch, Overview, Proposal } from "./api";
+import type { Account, Branch, Overview, Proposal } from "./api";
 import { App } from "./App";
 import { useStore } from "./store";
 
@@ -44,6 +44,15 @@ const project: Omit<Overview, "readAt"> = {
   workingFolders: [],
 };
 
+const work: Account = {
+  id: "2",
+  label: "Work",
+  login: "asha-work",
+  name: "Asha",
+  email: "asha@work.example",
+  sshKey: null,
+};
+
 let calls: string[];
 let answers: Record<string, () => unknown>;
 
@@ -57,6 +66,15 @@ beforeEach(() => {
     read_commits: () => [],
     watch_project: () => null,
     "plugin:event|listen": () => 1,
+    list_accounts: () => [work],
+    can_sign_in_with_browser: () => false,
+    who_can_see: () => [{ account: "2", allowed: true }],
+    read_identity: () => ({
+      name: null,
+      email: null,
+      account: null,
+      address: "https://github.com/team/shop",
+    }),
     propose_action: () => proposal,
     propose_undo: () => ({ ...proposal, id: 8 }),
     approve_action: () => ({ message: "Created the branch “idea”.", undoId: 3 }),
@@ -214,6 +232,43 @@ test("lists safety copies and brings one file back", async () => {
   await user.click(screen.getByRole("button", { name: "Bring back this file" }));
   await screen.findByRole("dialog");
   expect(calls).not.toContain("approve_action");
+});
+
+test("suggests the account that can see the project", async () => {
+  const user = await openProject();
+  await user.click(await screen.findByRole("button", { name: "Change" }));
+  expect(await screen.findByText("Can see this project")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Use Work" }));
+  await screen.findByRole("dialog");
+  expect(calls).not.toContain("approve_action");
+});
+
+test("signs in with a token and forgets what was typed", async () => {
+  render(<App />);
+  await userEvent.click(screen.getByRole("button", { name: "GitHub accounts" }));
+  const token = await screen.findByLabelText("GitHub token");
+  expect(token).toHaveAttribute("type", "password");
+  answers.add_account = fail("signedOut", "GitHub did not accept this sign-in.");
+  await userEvent.type(token, "ghp_wrong{Enter}");
+  expect(await screen.findByRole("alert")).toHaveTextContent("did not accept");
+
+  answers.add_account = () => work;
+  await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  await expect.poll(() => token).toHaveValue("");
+});
+
+test("offers to start using Git in a plain folder", async () => {
+  answers.read_project = fail("notARepository", "This folder isn't a Git project yet.");
+  render(<App />);
+  const button = screen.getByRole("button", { name: "Open a project" });
+  await expect.poll(() => button).toBeEnabled();
+  await userEvent.click(button);
+  const start = await screen.findByRole("button", { name: "Start using Git here" });
+  expect(calls).not.toContain("start_project");
+  answers.start_project = () => null;
+  answers.read_project = () => project;
+  await userEvent.click(start);
+  await screen.findByRole("heading", { name: "main" });
 });
 
 test("offers to switch to another branch", async () => {
