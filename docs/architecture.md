@@ -17,14 +17,23 @@ Every change takes the same path (`crates/core/src/action/`), whoever asks for i
 2. **Approve.** The person clicks Approve in the review window.
 3. **Check again.** The preview is worked out afresh. If it differs, because an agent changed
    something in the meantime, nothing is done and the person is asked to look again.
-4. **Carry out.** One action at a time per repository, across all its working folders.
-5. **Undo**, where possible. This is itself previewed and approved.
+4. **Copy.** If files will change, a snapshot of uncommitted work is made first.
+5. **Carry out.** One action at a time per repository, across all its working folders.
+6. **Undo**, where possible. This is itself previewed and approved.
 
 The AI assistant and outside agents will be able to propose, but never to approve.
 
 To add an action: add it to `Action`, then write a function that returns its `Plan`. Planning must
 not change anything, and must describe everything that matters in the preview, because step 3
 compares previews.
+
+## Snapshots
+
+`crates/core/src/snapshot.rs` keeps copies of uncommitted work as Git commits that no branch
+contains, named `refs/branchboard/snapshots/…`. They are made with a separate index, so the
+person's files, index and branches are untouched. An ordinary upload never includes them, but
+`git push --mirror` run elsewhere would. Files that usually hold secrets, and new files over 50 MB,
+are left out, so the app refuses to discard or replace those.
 
 ## Running Git
 

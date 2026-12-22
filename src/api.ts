@@ -109,14 +109,27 @@ export type CommitDetails = { message: string; changes: FileChange[] };
 
 export type Action =
   | { type: "createBranch"; name: string; startAt?: string }
-  | { type: "switchBranch"; name: string };
+  | { type: "switchBranch"; name: string }
+  | { type: "discard"; paths: string[] }
+  | { type: "restoreSnapshot"; id: string; paths?: string[] };
+
+export type Snapshot = { id: string; time: number; reason: string; branch: string };
+
+/** Something that was done through this app. */
+export type Done = {
+  id: number;
+  time: number;
+  message: string;
+  undone: boolean;
+  canUndo: boolean;
+};
 
 export type Preview = {
   title: string;
   whatHappens: string[];
   cautions: string[];
   canUndo: boolean;
-  gitArguments: string[];
+  gitCommands: string[];
 };
 
 export type Requester = { kind: "person" } | { kind: "assistant" } | { kind: "agent"; name: string };
@@ -149,11 +162,18 @@ export const readCommit = (folder: string, id: string) =>
   invoke<CommitDetails>("read_commit", { folder, id });
 export const compare = (folder: string, ours: string, theirs: string) =>
   invoke<Comparison>("compare", { folder, ours, theirs });
-export const watchProject = (folder: string) => invoke<void>("watch_project", { folder });
+export const watchProject = (folder: string, snapshots: boolean) =>
+  invoke<void>("watch_project", { folder, snapshots });
+export const stopWatching = () => invoke<void>("stop_watching");
+export const listSnapshots = (folder: string) => invoke<Snapshot[]>("list_snapshots", { folder });
+export const listDone = (folder: string) => invoke<Done[]>("list_done", { folder });
 export const onProjectChanged = (handler: () => void) => listen("project-changed", handler);
+export const onSnapshotFailed = (handler: (error: AppError) => void) =>
+  listen<AppError>("snapshot-failed", ({ payload }) => handler(payload));
 export const proposeAction = (folder: string, action: Action) =>
   invoke<Proposal>("propose_action", { folder, action });
-export const proposeUndo = (undoId: number) => invoke<Proposal>("propose_undo", { undoId });
+export const proposeUndo = (folder: string, undoId: number) =>
+  invoke<Proposal>("propose_undo", { folder, undoId });
 export const approveAction = (id: number) => invoke<Outcome>("approve_action", { id });
 export const cancelAction = (id: number) => invoke<void>("cancel_action", { id });
 

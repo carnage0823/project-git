@@ -38,16 +38,28 @@ export function ChangeLabel({ kind }: { kind: ChangeKind }) {
   );
 }
 
-type Props = { folder: string; source: DiffSource; changes: FileChange[] };
+type Props = {
+  folder: string;
+  source: DiffSource;
+  changes: FileChange[];
+  /** What can be done with one file, shown when it is open. */
+  action?: { name: string; run: (path: string) => void; hide?: (change: FileChange) => boolean };
+};
 
 /** Changed files. Each one opens to show its changed lines. */
-export function ChangeList({ folder, source, changes }: Props) {
+export function ChangeList({ folder, source, changes, action }: Props) {
   const [limit, setLimit] = useState(PAGE);
   return (
     <>
       <ul className="divide-y divide-line">
         {changes.slice(0, limit).map((change) => (
-          <ChangeRow key={change.path} folder={folder} source={source} change={change} />
+          <ChangeRow
+            key={change.path}
+            folder={folder}
+            source={source}
+            change={change}
+            action={action}
+          />
         ))}
       </ul>
       {changes.length > limit && (
@@ -59,7 +71,10 @@ export function ChangeList({ folder, source, changes }: Props) {
   );
 }
 
-function ChangeRow({ folder, source, change }: Omit<Props, "changes"> & { change: FileChange }) {
+type RowProps = Omit<Props, "changes"> & { change: FileChange };
+
+function ChangeRow({ folder, source, change, action }: RowProps) {
+  const busy = useStore((state) => state.busy);
   const [open, setOpen] = useState(false);
   return (
     <li>
@@ -81,12 +96,23 @@ function ChangeRow({ folder, source, change }: Omit<Props, "changes"> & { change
           {change.previousPath && <span className="text-muted"> (was {change.previousPath})</span>}
         </span>
       </button>
-      {open && <ChangeDiff folder={folder} source={source} change={change} />}
+      {open && (
+        <>
+          {action && !action.hide?.(change) && (
+            <div className="px-4 pb-2">
+              <Button onClick={() => action.run(change.path)} disabled={busy}>
+                {action.name}
+              </Button>
+            </div>
+          )}
+          <ChangeDiff folder={folder} source={source} change={change} />
+        </>
+      )}
     </li>
   );
 }
 
-function ChangeDiff({ folder, source, change }: Omit<Props, "changes"> & { change: FileChange }) {
+function ChangeDiff({ folder, source, change }: Omit<RowProps, "action">) {
   // Uncommitted changes can differ every time the project is read again.
   const project = useStore((state) => state.project);
   const version = source.kind === "uncommitted" ? (project?.readAt ?? 0) : 0;

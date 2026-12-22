@@ -13,6 +13,7 @@ account, and is free and open source. The name is provisional.
 - Browsing and previewing files, and seeing every changed line
 - History with a branch graph, and comparing two branches, including where they would clash
 - Creating and switching branches: preview, approve, undo
+- Discarding changes, with safety copies of uncommitted work and a list of what can be undone
 - Light and dark themes
 
 Everything else in the [roadmap](docs/roadmap.md) is still to be built.

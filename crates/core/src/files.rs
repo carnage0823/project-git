@@ -197,6 +197,19 @@ impl Repository {
         Ok(bytes)
     }
 
+    /// Deletes one file. A link is removed itself, and never what it leads to.
+    pub(crate) fn delete_inside(&self, path: &str) -> Result<()> {
+        let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let folder = self.inside(folder)?;
+        if name.is_empty() || name == "." || name == ".." || name.eq_ignore_ascii_case(".git") {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                "That is outside this project.",
+            ));
+        }
+        fs::remove_file(folder.join(name)).map_err(crate::error::unwritable)
+    }
+
     /// The real location of something in this working folder. Refuses anything outside
     /// it, including by way of a link, and Git's own data.
     pub(crate) fn inside(&self, path: &str) -> Result<PathBuf> {

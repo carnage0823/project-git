@@ -2,17 +2,21 @@
 
 use std::path::Path;
 use std::sync::{Mutex, OnceLock, PoisonError};
+use std::time::Duration;
 
-use branchboard_core::action::{Action, ActionDesk, Outcome, Proposal, Requester};
+use branchboard_core::action::{Action, ActionDesk, Done, Outcome, Proposal, Requester};
 use branchboard_core::diff::{CommitDetails, Comparison, DiffSource, FileDiff, HistoryQuery};
 use branchboard_core::files::{Entry, FilePreview};
 use branchboard_core::overview::{Commit, FileChange, Overview};
+use branchboard_core::snapshot::{Snapshot, SnapshotKeeper};
 use branchboard_core::{Git, GitVersion, ProjectWatcher, Repository, Result};
-use tauri::{AppHandle, Builder, Emitter, Runtime, State};
+use tauri::{AppHandle, Builder, Emitter, Manager, Runtime, State};
 
-/// The project on screen. Replacing the watcher stops the previous one.
+const SNAPSHOT_EVERY: Duration = Duration::from_secs(5 * 60);
+
+/// Work that goes on for the project on screen. Replacing it stops the previous one's.
 #[derive(Default)]
-struct Watching(Mutex<Option<ProjectWatcher>>);
+struct Watching(Mutex<Option<(ProjectWatcher, Option<SnapshotKeeper>)>>);
 
 // `async` here means "off the main thread", so the window never freezes while Git runs.
 
@@ -84,20 +88,59 @@ fn compare(folder: &Path, ours: &str, theirs: &str) -> Result<Comparison> {
     open(folder)?.compare(ours, theirs)
 }
 
-/// Sends `project-changed` to the window whenever something changes on disk.
+/// Sends `project-changed` to the window whenever something changes on disk, and keeps
+/// safety copies of every working folder if `snapshots` is on.
 #[tauri::command(async)]
 fn watch_project<R: Runtime>(
     app: AppHandle<R>,
     watching: State<'_, Watching>,
     folder: &Path,
+    snapshots: bool,
 ) -> Result<()> {
-    let folders = open(folder)?.folders_to_watch()?;
-    let watcher = ProjectWatcher::start(&folders, move || {
-        // This only fails while the app is closing.
-        let _ = app.emit("project-changed", ());
+    let project = open(folder)?;
+    let changed = app.clone();
+    // Sending only fails while the app is closing.
+    let watcher = ProjectWatcher::start(&project.folders_to_watch()?, move || {
+        let _ = changed.emit("project-changed", ());
     })?;
-    *watching.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(watcher);
+    let keeper = if snapshots {
+        let mut folders = Vec::new();
+        for item in project
+            .working_folders()?
+            .into_iter()
+            .filter(|item| item.exists)
+        {
+            folders.push(open(&item.folder)?);
+        }
+        Some(SnapshotKeeper::start(
+            folders,
+            SNAPSHOT_EVERY,
+            move |error| {
+                let _ = app.emit("snapshot-failed", error);
+            },
+        ))
+    } else {
+        None
+    };
+    *watching.0.lock().unwrap_or_else(PoisonError::into_inner) = Some((watcher, keeper));
     Ok(())
+}
+
+/// Stops watching when the project is closed.
+#[tauri::command]
+fn stop_watching(watching: State<'_, Watching>) {
+    *watching.0.lock().unwrap_or_else(PoisonError::into_inner) = None;
+}
+
+#[tauri::command(async)]
+fn list_snapshots(folder: &Path) -> Result<Vec<Snapshot>> {
+    open(folder)?.snapshots()
+}
+
+/// What was done here through this app, newest first.
+#[tauri::command(async)]
+fn list_done(desk: State<'_, ActionDesk>, folder: &Path) -> Vec<Done> {
+    desk.done(folder)
 }
 
 #[tauri::command(async)]
@@ -106,8 +149,8 @@ fn propose_action(desk: State<'_, ActionDesk>, folder: &Path, action: Action) ->
 }
 
 #[tauri::command(async)]
-fn propose_undo(desk: State<'_, ActionDesk>, undo_id: u64) -> Result<Proposal> {
-    desk.propose_undo(undo_id)
+fn propose_undo(desk: State<'_, ActionDesk>, folder: &Path, undo_id: u64) -> Result<Proposal> {
+    desk.propose_undo(open(folder)?, undo_id)
 }
 
 /// Only the Approve button may lead here. Never offer this to an AI tool.
@@ -123,13 +166,15 @@ fn cancel_action(desk: State<'_, ActionDesk>, id: u64) {
 
 fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     builder
-        .manage(ActionDesk::default())
         .manage(Watching::default())
         .invoke_handler(tauri::generate_handler![
             check_git,
             read_project,
             read_commits,
             watch_project,
+            stop_watching,
+            list_snapshots,
+            list_done,
             list_folder,
             preview_file,
             find_files,
@@ -147,6 +192,11 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
 pub fn run() {
     with_commands(Builder::default())
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let file = app.path().app_data_dir()?.join("done.json");
+            app.manage(ActionDesk::with_log(file));
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("the app window could not be started");
 }
@@ -163,6 +213,7 @@ mod tests {
     #[test]
     fn window_and_core_understand_each_other() {
         let app = super::with_commands(mock_builder())
+            .manage(super::ActionDesk::default())
             .build(mock_context(noop_assets()))
             .unwrap();
         let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
@@ -201,10 +252,14 @@ mod tests {
         assert_eq!(proposal["requester"], json!({ "kind": "person" }));
         assert_eq!(proposal["preview"]["canUndo"], true);
         assert!(proposal["preview"]["whatHappens"].is_array());
-        assert!(proposal["preview"]["gitArguments"].is_array());
+        assert!(proposal["preview"]["gitCommands"].is_array());
 
         let outcome = send("approve_action", json!({ "id": proposal["id"] })).unwrap();
-        let undo = send("propose_undo", json!({ "undoId": outcome["undoId"] })).unwrap();
+        let undo = send(
+            "propose_undo",
+            json!({ "folder": folder, "undoId": outcome["undoId"] }),
+        )
+        .unwrap();
         send("cancel_action", json!({ "id": undo["id"] })).unwrap();
         let error = send("approve_action", json!({ "id": undo["id"] })).unwrap_err();
         assert_eq!(error["kind"], "unknownProposal");

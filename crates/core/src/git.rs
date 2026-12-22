@@ -1,4 +1,4 @@
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
@@ -45,6 +45,15 @@ impl GitVersion {
             minor: numbers.next()?.parse().ok()?,
         })
     }
+}
+
+/// Less common ways to run a command.
+#[derive(Default)]
+pub(crate) struct Extra<'a> {
+    /// Use this index file, leaving the real one alone.
+    pub index: Option<&'a Path>,
+    pub input: Option<&'a str>,
+    pub variables: &'a [(&'a str, &'a str)],
 }
 
 pub(crate) struct Output {
@@ -113,6 +122,10 @@ impl Git {
 
     /// Runs Git and returns its output whether or not it succeeded.
     pub(crate) fn run(&self, folder: &Path, args: &[&str]) -> Result<Output> {
+        self.run_with(folder, args, &Extra::default())
+    }
+
+    pub(crate) fn run_with(&self, folder: &Path, args: &[&str], extra: &Extra) -> Result<Output> {
         let mut command = Command::new(&self.program);
         command
             // A repository's own settings may name a program for this; never run it.
@@ -123,12 +136,30 @@ impl Git {
             .env("GIT_TERMINAL_PROMPT", "0")
             // Reading status must not take locks that an agent working here needs.
             .env("GIT_OPTIONAL_LOCKS", "0")
-            .stdin(Stdio::null())
+            .stdin(if extra.input.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         for variable in REDIRECTING_VARIABLES {
             command.env_remove(variable);
         }
+        if let Some(index) = extra.index {
+            command
+                .env("GIT_INDEX_FILE", index)
+                // Snapshots are the app's own, so they need no name from the person.
+                .envs([
+                    ("GIT_AUTHOR_NAME", "Branchboard"),
+                    ("GIT_COMMITTER_NAME", "Branchboard"),
+                ])
+                .envs([
+                    ("GIT_AUTHOR_EMAIL", "app@localhost"),
+                    ("GIT_COMMITTER_EMAIL", "app@localhost"),
+                ]);
+        }
+        command.envs(extra.variables.iter().copied());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -136,7 +167,7 @@ impl Git {
             command.creation_flags(CREATE_NO_WINDOW);
         }
 
-        let child = command.spawn().map_err(|error| {
+        let mut child = command.spawn().map_err(|error| {
             if folder.is_dir() {
                 Error::new(ErrorKind::GitMissing, "Git was not found on this computer.")
             } else {
@@ -147,12 +178,22 @@ impl Git {
             }
             .with_detail(&error.to_string())
         })?;
+        if let (Some(mut stdin), Some(input)) = (child.stdin.take(), extra.input) {
+            let input = input.to_owned();
+            // On its own thread, because Git may answer before it has read everything.
+            // If Git stops early, its own error explains why.
+            thread::spawn(move || stdin.write_all(input.as_bytes()));
+        }
         self.collect(child)
     }
 
     /// Runs Git and returns its trimmed output, or an error if it did not succeed.
     pub(crate) fn read(&self, folder: &Path, args: &[&str]) -> Result<String> {
-        let output = self.run(folder, args)?;
+        self.read_with(folder, args, &Extra::default())
+    }
+
+    pub(crate) fn read_with(&self, folder: &Path, args: &[&str], extra: &Extra) -> Result<String> {
+        let output = self.run_with(folder, args, extra)?;
         if output.status.success() {
             Ok(output.stdout.trim_end_matches(['\r', '\n']).to_owned())
         } else {
@@ -165,11 +206,20 @@ impl Git {
 
     /// Like [`Git::read`], for commands that change something.
     pub(crate) fn change(&self, folder: &Path, args: &[&str]) -> Result<String> {
+        self.change_with(folder, args, &Extra::default())
+    }
+
+    pub(crate) fn change_with(
+        &self,
+        folder: &Path,
+        args: &[&str],
+        extra: &Extra,
+    ) -> Result<String> {
         Self {
             timeout: CHANGE_TIMEOUT,
             ..self.clone()
         }
-        .read(folder, args)
+        .read_with(folder, args, extra)
     }
 
     fn collect(&self, mut child: Child) -> Result<Output> {

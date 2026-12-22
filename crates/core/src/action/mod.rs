@@ -4,19 +4,25 @@
 //! 2. [`ActionDesk::propose`] checks it and returns a [`Preview`]. Nothing has changed yet.
 //! 3. The person approves. [`ActionDesk::approve`] works the preview out again and stops if it
 //!    differs, because an agent may have changed the project in the meantime.
+//! 4. If files will change, a snapshot of uncommitted work is made first.
 //!
 //! Only the desktop shell may call `approve`, in response to a click. The assistant and
 //! outside agents must never be given it.
 
 mod branch;
+mod files;
+mod log;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
+use crate::git::Extra;
 use crate::{Error, ErrorKind, Repository, Result};
+pub use log::Done;
+use log::Log;
 
 /// Something that can be asked for.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -34,6 +40,15 @@ pub enum Action {
     },
     SwitchBranch {
         name: String,
+    },
+    /// Throws away uncommitted changes.
+    Discard {
+        paths: Vec<String>,
+    },
+    RestoreSnapshot {
+        id: String,
+        /// Everything in the snapshot if absent.
+        paths: Option<Vec<String>>,
     },
 }
 
@@ -54,8 +69,8 @@ pub struct Preview {
     pub what_happens: Vec<String>,
     pub cautions: Vec<String>,
     pub can_undo: bool,
-    /// The exact Git arguments, for the "Details" section.
-    pub git_arguments: Vec<String>,
+    /// What will be run, for the "Details" section. Filled in from the steps.
+    pub git_commands: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -80,13 +95,94 @@ pub struct Outcome {
 #[derive(Debug, Clone)]
 enum Operation {
     Requested(Action),
-    Undo(Undo),
+    Undo(log::Entry),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 enum Undo {
-    CreateBranch { name: String, commit: String },
-    SwitchBranch { previous: String },
+    CreateBranch {
+        name: String,
+        commit: String,
+    },
+    SwitchBranch {
+        previous: String,
+    },
+    /// Return these files to how they were in the snapshot made before the action.
+    Files {
+        paths: Vec<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Step {
+    Git {
+        arguments: Vec<String>,
+        input: Option<String>,
+    },
+    /// Delete files in the working folder.
+    Delete(Vec<String>),
+}
+
+impl Step {
+    fn git(arguments: &[&str]) -> Self {
+        Self::Git {
+            arguments: owned(arguments),
+            input: None,
+        }
+    }
+
+    /// Passes the paths separately, so that none can be read as an option or a pattern,
+    /// and there can be any number of them.
+    fn with_paths(arguments: &[&str], paths: &[String]) -> Self {
+        let mut all = owned(&["--literal-pathspecs"]);
+        all.extend(owned(arguments));
+        all.extend(owned(&["--pathspec-from-file=-", "--pathspec-file-nul"]));
+        Self::Git {
+            arguments: all,
+            input: Some(paths.iter().map(|p| format!("{p}\0")).collect()),
+        }
+    }
+
+    fn describe(&self) -> String {
+        match self {
+            Self::Git {
+                arguments,
+                input: None,
+            } => format!("git {}", arguments.join(" ")),
+            Self::Git {
+                arguments,
+                input: Some(input),
+            } => {
+                format!(
+                    "git {}\n  {}",
+                    arguments.join(" "),
+                    input.trim_end_matches('\0').replace('\0', "\n  ")
+                )
+            }
+            Self::Delete(paths) => format!("delete\n  {}", paths.join("\n  ")),
+        }
+    }
+
+    fn run(&self, repository: &Repository) -> Result<()> {
+        match self {
+            Self::Git { arguments, input } => {
+                let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+                let extra = Extra {
+                    input: input.as_deref(),
+                    ..Extra::default()
+                };
+                repository
+                    .git
+                    .change_with(&repository.folder, &arguments, &extra)?;
+            }
+            Self::Delete(paths) => {
+                for path in paths {
+                    repository.delete_inside(path)?;
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 /// A preview, together with what carrying it out involves.
@@ -94,6 +190,17 @@ struct Plan {
     preview: Preview,
     done: String,
     undo: Option<Undo>,
+    steps: Vec<Step>,
+    /// Whether to make a snapshot first.
+    changes_files: bool,
+}
+
+impl Plan {
+    /// Describes the steps in the preview, so that approving covers exactly what will run.
+    fn ready(mut self) -> Self {
+        self.preview.git_commands = self.steps.iter().map(Step::describe).collect();
+        self
+    }
 }
 
 struct Pending {
@@ -106,15 +213,8 @@ struct Pending {
 struct State {
     last_id: u64,
     pending: HashMap<u64, Pending>,
-    undoable: HashMap<u64, (Repository, Undo)>,
     locks: HashMap<PathBuf, Arc<Mutex<()>>>,
-}
-
-impl State {
-    fn next_id(&mut self) -> u64 {
-        self.last_id += 1;
-        self.last_id
-    }
+    log: Log,
 }
 
 /// Holds proposals until the person decides, then carries out the approved ones.
@@ -124,6 +224,16 @@ pub struct ActionDesk {
 }
 
 impl ActionDesk {
+    /// Remembers what was done in `file`, so that it can be undone after a restart.
+    pub fn with_log(file: PathBuf) -> Self {
+        Self {
+            state: Mutex::new(State {
+                log: Log::open(file),
+                ..State::default()
+            }),
+        }
+    }
+
     pub fn propose(
         &self,
         repository: Repository,
@@ -134,15 +244,21 @@ impl ActionDesk {
     }
 
     /// Proposes reversing an earlier action. It is previewed and approved like any other.
-    pub fn propose_undo(&self, undo_id: u64) -> Result<Proposal> {
-        let (repository, undo) = lock(&self.state)
-            .undoable
-            .get(&undo_id)
+    pub fn propose_undo(&self, repository: Repository, undo_id: u64) -> Result<Proposal> {
+        let entry = lock(&self.state)
+            .log
+            .find(undo_id)
+            .filter(|entry| entry.folder == repository.folder && entry.can_undo())
             .cloned()
             .ok_or_else(|| {
                 Error::new(ErrorKind::UnknownProposal, "This can no longer be undone.")
             })?;
-        self.submit(repository, Requester::Person, Operation::Undo(undo))
+        self.submit(repository, Requester::Person, Operation::Undo(entry))
+    }
+
+    /// What was done in a working folder, newest first.
+    pub fn done(&self, folder: &Path) -> Vec<Done> {
+        lock(&self.state).log.list(folder)
     }
 
     pub fn cancel(&self, id: u64) {
@@ -167,6 +283,11 @@ impl ActionDesk {
                 .clone();
             (pending, folder_lock)
         };
+        let Pending {
+            repository,
+            operation,
+            preview,
+        } = pending;
         let _one_at_a_time = lock(&folder_lock);
 
         let changed = |error: Option<Error>| {
@@ -179,28 +300,29 @@ impl ActionDesk {
                 None => changed,
             }
         };
-        let plan = plan(&pending.repository, &pending.operation).map_err(|e| changed(Some(e)))?;
-        if plan.preview != pending.preview {
+        let plan = plan(&repository, &operation).map_err(|e| changed(Some(e)))?;
+        if plan.preview != preview {
             return Err(changed(None));
         }
 
-        let arguments: Vec<&str> = plan
-            .preview
-            .git_arguments
-            .iter()
-            .map(String::as_str)
-            .collect();
-        pending
-            .repository
-            .git
-            .change(&pending.repository.folder, &arguments)?;
+        let snapshot = if plan.changes_files {
+            repository
+                .take_snapshot(&format!("Before: {}", preview.title))?
+                .map(|made| made.id)
+        } else {
+            None
+        };
+        for step in &plan.steps {
+            step.run(&repository)?;
+        }
 
-        let undo_id = plan.undo.map(|undo| {
-            let mut state = lock(&self.state);
-            let id = state.next_id();
-            state.undoable.insert(id, (pending.repository, undo));
-            id
-        });
+        let mut state = lock(&self.state);
+        if let Operation::Undo(entry) = &operation {
+            state.log.mark_undone(entry.id);
+        }
+        let undo_id = state
+            .log
+            .add(&repository.folder, &plan.done, snapshot, plan.undo);
         Ok(Outcome {
             message: plan.done,
             undo_id,
@@ -216,7 +338,8 @@ impl ActionDesk {
         let preview = plan(&repository, &operation)?.preview;
         let folder = repository.folder.clone();
         let mut state = lock(&self.state);
-        let id = state.next_id();
+        state.last_id += 1;
+        let id = state.last_id;
         state.pending.insert(
             id,
             Pending {
@@ -237,17 +360,49 @@ impl ActionDesk {
 /// Works out what an operation would do right now. Must not change anything.
 fn plan(repository: &Repository, operation: &Operation) -> Result<Plan> {
     match operation {
-        Operation::Requested(Action::CreateBranch { name, start_at }) => {
-            branch::plan_create(repository, name, start_at.as_deref())
-        }
-        Operation::Requested(Action::SwitchBranch { name })
-        | Operation::Undo(Undo::SwitchBranch { previous: name }) => {
-            branch::plan_switch(repository, name)
-        }
-        Operation::Undo(Undo::CreateBranch { name, commit }) => {
-            branch::plan_undo_create(repository, name, commit)
-        }
+        Operation::Requested(action) => match action {
+            Action::CreateBranch { name, start_at } => {
+                branch::plan_create(repository, name, start_at.as_deref())
+            }
+            Action::SwitchBranch { name } => branch::plan_switch(repository, name),
+            Action::Discard { paths } => files::plan_discard(repository, paths),
+            Action::RestoreSnapshot { id, paths } => {
+                files::plan_restore(repository, id, paths.as_deref())
+            }
+        },
+        Operation::Undo(entry) => match &entry.undo {
+            Some(Undo::CreateBranch { name, commit }) => {
+                branch::plan_undo_create(repository, name, commit)
+            }
+            Some(Undo::SwitchBranch { previous }) => branch::plan_switch(repository, previous),
+            Some(Undo::Files { paths }) => {
+                files::plan_undo_files(repository, entry.snapshot.as_deref(), paths)
+            }
+            None => Err(invalid("This can't be undone.")),
+        },
     }
+}
+
+fn owned(list: &[&str]) -> Vec<String> {
+    list.iter().map(|&item| item.to_owned()).collect()
+}
+
+/// A few names in full, and the number of the rest.
+fn listed(paths: &[String]) -> String {
+    const SHOWN: usize = 8;
+    let names: Vec<_> = paths
+        .iter()
+        .take(SHOWN)
+        .map(|path| format!("“{path}”"))
+        .collect();
+    match paths.len().saturating_sub(SHOWN) {
+        0 => names.join(", "),
+        more => format!("{} and {more} more", names.join(", ")),
+    }
+}
+
+fn invalid(message: impl Into<String>) -> Error {
+    Error::new(ErrorKind::InvalidInput, message)
 }
 
 /// Every update to these values is a single step, so they stay usable after a panic.

@@ -5,3 +5,4 @@ mod diff;
 mod files;
 mod overview;
 mod repository;
+mod snapshot;

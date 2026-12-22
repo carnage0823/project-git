@@ -15,6 +15,8 @@ type State = {
   /** Why the screen may be out of date, if live updates stopped. */
   stale: string | null;
   busy: boolean;
+  /** Whether safety copies are made by themselves. */
+  snapshots: boolean;
 
   checkGit: () => Promise<void>;
   chooseProject: () => Promise<void>;
@@ -22,6 +24,7 @@ type State = {
   refresh: () => Promise<void>;
   /** Refreshes quietly, without touching messages or buttons. */
   sync: () => Promise<void>;
+  setSnapshots: (on: boolean) => Promise<void>;
   closeProject: () => void;
   view: (branch: string | null) => void;
   show: (tab: Tab) => void;
@@ -31,7 +34,9 @@ type State = {
   cancel: () => Promise<void>;
 };
 
-export type Tab = "now" | "files" | "history" | "compare";
+export type Tab = "now" | "files" | "history" | "compare" | "safety";
+
+const SNAPSHOTS_OFF = "snapshots-off";
 
 export const useStore = create<State>()((set, get) => {
   let syncing = false;
@@ -54,7 +59,7 @@ export const useStore = create<State>()((set, get) => {
     const project = await api.readProject(folder);
     let stale: string | null = null;
     try {
-      await api.watchProject(project.folder);
+      await api.watchProject(project.folder, get().snapshots);
     } catch (error) {
       stale = api.toAppError(error).message;
     }
@@ -71,6 +76,7 @@ export const useStore = create<State>()((set, get) => {
     error: null,
     stale: null,
     busy: false,
+    snapshots: localStorage.getItem(SNAPSHOTS_OFF) === null,
 
     checkGit: () => attempt(async () => ({ git: await api.checkGit() })),
     chooseProject: () =>
@@ -106,7 +112,16 @@ export const useStore = create<State>()((set, get) => {
         }
       }
     },
-    closeProject: () => set({ project: null, viewing: null, error: null, outcome: null }),
+    setSnapshots: async (snapshots) => {
+      if (snapshots) localStorage.removeItem(SNAPSHOTS_OFF);
+      else localStorage.setItem(SNAPSHOTS_OFF, "1");
+      set({ snapshots });
+      await get().refresh();
+    },
+    closeProject: () => {
+      set({ project: null, viewing: null, error: null, outcome: null });
+      void api.stopWatching();
+    },
     view: (viewing) => set({ viewing, tab: "now" }),
     show: (tab) => set({ tab, viewing: null }),
     propose: (action) =>
@@ -114,7 +129,11 @@ export const useStore = create<State>()((set, get) => {
         const { project } = get();
         return project ? { proposal: await api.proposeAction(project.folder, action) } : {};
       }),
-    undo: (undoId) => attempt(async () => ({ proposal: await api.proposeUndo(undoId) })),
+    undo: (undoId) =>
+      attempt(async () => {
+        const { project } = get();
+        return project ? { proposal: await api.proposeUndo(project.folder, undoId) } : {};
+      }),
     approve: () =>
       attempt(async () => {
         const { proposal } = get();

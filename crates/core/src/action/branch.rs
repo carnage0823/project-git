@@ -1,5 +1,5 @@
-use super::{Plan, Preview, Undo};
-use crate::{Error, ErrorKind, Head, Repository, Result};
+use super::{Plan, Preview, Step, Undo, invalid};
+use crate::{Head, Repository, Result};
 
 pub(super) fn plan_create(
     repository: &Repository,
@@ -48,14 +48,17 @@ pub(super) fn plan_create(
             ],
             cautions: vec![],
             can_undo: true,
-            git_arguments: arguments(&["branch", "--no-track", name, &commit]),
+            git_commands: vec![],
         },
+        steps: vec![Step::git(&["branch", "--no-track", name, &commit])],
+        changes_files: false,
         done: format!("Created the branch “{name}”."),
         undo: Some(Undo::CreateBranch {
             name: name.to_owned(),
             commit,
         }),
-    })
+    }
+    .ready())
 }
 
 pub(super) fn plan_undo_create(repository: &Repository, name: &str, commit: &str) -> Result<Plan> {
@@ -85,11 +88,14 @@ pub(super) fn plan_undo_create(repository: &Repository, name: &str, commit: &str
             ],
             cautions: vec![],
             can_undo: false,
-            git_arguments: arguments(&["branch", "-D", name]),
+            git_commands: vec![],
         },
+        steps: vec![Step::git(&["branch", "-D", name])],
+        changes_files: false,
         done: format!("Removed the branch “{name}”."),
         undo: None,
-    })
+    }
+    .ready())
 }
 
 pub(super) fn plan_switch(repository: &Repository, name: &str) -> Result<Plan> {
@@ -163,12 +169,20 @@ pub(super) fn plan_switch(repository: &Repository, name: &str) -> Result<Plan> {
                     .to_owned(),
             ],
             can_undo: undo.is_some(),
-            // Without the last option, Git may replace ignored files without asking.
-            git_arguments: arguments(&["switch", "--no-guess", "--no-overwrite-ignore", name]),
+            git_commands: vec![],
         },
+        // Without the last option, Git may replace ignored files without asking.
+        steps: vec![Step::git(&[
+            "switch",
+            "--no-guess",
+            "--no-overwrite-ignore",
+            name,
+        ])],
+        changes_files: true,
         done: format!("You are now on “{name}”."),
         undo,
-    })
+    }
+    .ready())
 }
 
 /// The working folder that has a branch open, or an empty text.
@@ -203,12 +217,4 @@ fn full_name(branch: &str) -> String {
 
 fn short(commit: &str) -> &str {
     &commit[..commit.len().min(7)]
-}
-
-fn arguments(list: &[&str]) -> Vec<String> {
-    list.iter().map(|&argument| argument.to_owned()).collect()
-}
-
-fn invalid(message: impl Into<String>) -> Error {
-    Error::new(ErrorKind::InvalidInput, message)
 }

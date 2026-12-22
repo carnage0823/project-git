@@ -330,7 +330,7 @@ fn join<T>(task: thread::ScopedJoinHandle<'_, Result<T>>) -> Result<T> {
 }
 
 /// Splits NUL-separated text into groups of `N` fields.
-fn records<const N: usize>(text: &str) -> impl Iterator<Item = [&str; N]> {
+pub(crate) fn records<const N: usize>(text: &str) -> impl Iterator<Item = [&str; N]> {
     let mut fields = text.split('\0');
     std::iter::from_fn(move || {
         let mut record = [""; N];

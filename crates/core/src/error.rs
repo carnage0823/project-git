@@ -19,6 +19,7 @@ pub enum ErrorKind {
     OutputTooLarge,
     GitFailed,
     WatchFailed,
+    NotWritable,
 }
 
 /// A failure that can be shown to a person who does not know Git.
@@ -46,6 +47,14 @@ impl Error {
         self.detail = (!detail.is_empty()).then_some(detail);
         self
     }
+}
+
+pub(crate) fn unwritable(error: std::io::Error) -> Error {
+    Error::new(
+        ErrorKind::NotWritable,
+        "A file could not be written. The disk may be full or protected.",
+    )
+    .with_detail(&error.to_string())
 }
 
 /// Replaces the `user:password` part of any URL. Git repeats remote URLs in its errors.

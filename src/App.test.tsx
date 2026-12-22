@@ -15,7 +15,7 @@ const proposal: Proposal = {
     whatHappens: ["A new branch called “idea” will start from “main”."],
     cautions: [],
     canUndo: true,
-    gitArguments: ["branch", "--no-track", "idea", "abc"],
+    gitCommands: ["git branch --no-track idea abc"],
   },
 };
 
@@ -194,6 +194,26 @@ test("compares two branches and names the files that clash", async () => {
   await user.click(screen.getByRole("button", { name: "Compare" }));
   expect(await screen.findByText(/needs your decision/)).toHaveTextContent("cart.js");
   expect(screen.getByRole("heading", { name: "Only on idea" })).toBeVisible();
+});
+
+test("lists safety copies and brings one file back", async () => {
+  answers.list_done = () => [
+    { id: 4, time: 0, message: "Discarded the changes.", undone: false, canUndo: true },
+    { id: 3, time: 0, message: "Created the branch “x”.", undone: true, canUndo: false },
+  ];
+  answers.list_snapshots = () => [{ id: "s1", time: 0, reason: "Automatic copy", branch: "main" }];
+  answers.read_commit = () => ({ message: "", changes: project.changes });
+  answers.read_diff = () => ({ kind: "binary" });
+  const user = await openProject();
+  await user.click(screen.getByRole("button", { name: "Safety" }));
+  expect(await screen.findByText("Already undone")).toBeVisible();
+  expect(screen.getAllByRole("button", { name: "Undo" })).toHaveLength(1);
+
+  await user.click(screen.getByRole("button", { name: /Automatic copy/ }));
+  await user.click(await screen.findByRole("button", { name: /cart\.js/ }));
+  await user.click(screen.getByRole("button", { name: "Bring back this file" }));
+  await screen.findByRole("dialog");
+  expect(calls).not.toContain("approve_action");
 });
 
 test("offers to switch to another branch", async () => {

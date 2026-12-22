@@ -1,6 +1,6 @@
 import { Moon, RefreshCw, Sun } from "lucide-react";
 import { useEffect } from "react";
-import { onProjectChanged } from "./api";
+import { onProjectChanged, onSnapshotFailed } from "./api";
 import { APP_NAME } from "./brand";
 import { Project } from "./screens/Project";
 import { Welcome } from "./screens/Welcome";
@@ -24,6 +24,11 @@ export function App() {
     const listening = onProjectChanged(() => void sync());
     return () => void listening.then((stop) => stop());
   }, [sync]);
+
+  useEffect(() => {
+    const listening = onSnapshotFailed((failure) => useStore.setState({ error: failure }));
+    return () => void listening.then((stop) => stop());
+  }, []);
 
   return (
     <div className="flex h-screen flex-col">

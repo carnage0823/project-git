@@ -10,6 +10,7 @@ pub mod files;
 mod git;
 pub mod overview;
 mod repository;
+pub mod snapshot;
 mod watch;
 
 pub use error::{Error, ErrorKind, Result};

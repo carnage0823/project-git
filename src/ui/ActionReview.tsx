@@ -58,7 +58,7 @@ export function ActionReview() {
           <p className="mt-4 text-sm text-muted">
             {preview.canUndo ? "You can undo this afterwards." : "This can't be undone from here."}
           </p>
-          <Details>git {preview.gitArguments.join(" ")}</Details>
+          <Details>{preview.gitCommands.join("\n")}</Details>
 
           <div className="mt-6 flex justify-end gap-2">
             <Button ref={cancelButton} onClick={cancel} disabled={busy}>

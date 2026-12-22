@@ -25,6 +25,15 @@ pub enum Head {
     },
 }
 
+impl std::fmt::Display for Head {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Branch { name } | Self::NoCommitsYet { branch: name } => name,
+            Self::Detached { commit } => commit,
+        })
+    }
+}
+
 /// One working folder of a Git repository.
 #[derive(Debug, Clone)]
 pub struct Repository {

@@ -1,4 +1,4 @@
-import { FolderTree, GitCompare, History as HistoryIcon, House } from "lucide-react";
+import { FolderTree, GitCompare, History as HistoryIcon, House, LifeBuoy } from "lucide-react";
 import type { Overview } from "../api";
 import { type Tab, useStore } from "../store";
 import { BranchView } from "./BranchView";
@@ -6,6 +6,7 @@ import { Compare } from "./Compare";
 import { CurrentBranch } from "./CurrentBranch";
 import { Files } from "./Files";
 import { History } from "./History";
+import { Safety } from "./Safety";
 import { Sidebar } from "./Sidebar";
 
 const tabs: { tab: Tab; name: string; Icon: typeof House }[] = [
@@ -13,6 +14,7 @@ const tabs: { tab: Tab; name: string; Icon: typeof House }[] = [
   { tab: "files", name: "Files", Icon: FolderTree },
   { tab: "history", name: "History", Icon: HistoryIcon },
   { tab: "compare", name: "Compare", Icon: GitCompare },
+  { tab: "safety", name: "Safety", Icon: LifeBuoy },
 ];
 
 export function Project({ project }: { project: Overview }) {
@@ -51,6 +53,8 @@ export function Project({ project }: { project: Overview }) {
               <History project={project} />
             ) : tab === "compare" ? (
               <Compare project={project} />
+            ) : tab === "safety" ? (
+              <Safety project={project} />
             ) : (
               <CurrentBranch project={project} />
             )}

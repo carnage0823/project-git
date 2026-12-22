@@ -1,4 +1,6 @@
 import type { Overview } from "../api";
+import { useStore } from "../store";
+import { Button } from "../ui/Button";
 import { ChangeList } from "../ui/ChangeList";
 import { CommitList } from "../ui/CommitList";
 import { Notice } from "../ui/Notice";
@@ -7,6 +9,7 @@ import { count, headName, unfinishedText, uploadText } from "../words";
 
 export function CurrentBranch({ project }: { project: Overview }) {
   const { head, changes, commits, upload, unfinished } = project;
+  const { propose, busy } = useStore();
   const clashes = changes.filter((change) => change.kind === "conflicted").length;
 
   return (
@@ -38,9 +41,32 @@ export function CurrentBranch({ project }: { project: Overview }) {
         )}
       </div>
 
-      <Section title="Changes that aren't committed yet">
+      <Section
+        title="Changes that aren't committed yet"
+        aside={
+          changes.length > 0 &&
+          clashes === 0 && (
+            <Button
+              look="quiet"
+              disabled={busy}
+              onClick={() => propose({ type: "discard", paths: changes.map(({ path }) => path) })}
+            >
+              Discard all
+            </Button>
+          )
+        }
+      >
         {changes.length ? (
-          <ChangeList folder={project.folder} source={{ kind: "uncommitted" }} changes={changes} />
+          <ChangeList
+            folder={project.folder}
+            source={{ kind: "uncommitted" }}
+            changes={changes}
+            action={{
+              name: "Discard this change",
+              run: (path) => propose({ type: "discard", paths: [path] }),
+              hide: (change) => change.kind === "conflicted",
+            }}
+          />
         ) : (
           <Empty>Nothing right now. Edits appear here as soon as you or an AI tool makes them.</Empty>
         )}
