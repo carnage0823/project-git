@@ -22,6 +22,7 @@ export function App() {
     refresh,
     sync,
     loadAccounts,
+    loadLabels,
     managingAccounts,
     manageAccounts,
     closeProject,
@@ -33,7 +34,8 @@ export function App() {
   useEffect(() => {
     void checkGit();
     void loadAccounts();
-  }, [checkGit, loadAccounts]);
+    void loadLabels();
+  }, [checkGit, loadAccounts, loadLabels]);
 
   useEffect(() => {
     const listening = onProjectChanged(() => void sync());

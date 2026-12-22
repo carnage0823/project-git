@@ -8,7 +8,8 @@ import { Field, inputLook } from "../ui/Field";
 import { lastPart } from "../words";
 
 export function Welcome() {
-  const { git, busy, error, plainFolder, checkGit, chooseProject, startProject } = useStore();
+  const { git, busy, error, plainFolder, checkGit, chooseProject, startProject, openPractice } =
+    useStore();
   const needsGit = error?.kind === "gitMissing" || error?.kind === "gitTooOld";
 
   return (
@@ -55,6 +56,18 @@ export function Welcome() {
               <FolderOpen aria-hidden className="size-4" />
               Open a project
             </Button>
+            <p className="mt-3 text-sm text-muted">
+              New here?{" "}
+              <button
+                type="button"
+                className="rounded font-medium text-accent underline underline-offset-2"
+                onClick={openPractice}
+                disabled={busy || !git}
+              >
+                Try everything on a practice project
+              </button>{" "}
+              first. Nothing you do there touches your own work.
+            </p>
             <Clone />
           </>
         )}

@@ -7,6 +7,7 @@ pub mod account;
 pub mod action;
 pub mod check;
 pub mod clash;
+mod demo;
 pub mod diff;
 mod error;
 pub mod files;

@@ -2,6 +2,7 @@
 
 mod account;
 mod actions;
+mod demo;
 mod diff;
 mod everyday;
 mod files;

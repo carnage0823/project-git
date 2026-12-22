@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
 import type { Account, Branch, Overview, Proposal } from "./api";
 import { App } from "./App";
+import axe from "axe-core";
 import { useStore } from "./store";
 import { ruleText } from "./words";
 
@@ -71,6 +72,7 @@ beforeEach(() => {
     watch_project: () => null,
     "plugin:event|listen": () => 1,
     list_accounts: () => [work],
+    list_labels: () => ({}),
     can_sign_in_with_browser: () => false,
     who_can_see: () => [{ account: "2", allowed: true }],
     read_identity: () => ({
@@ -333,6 +335,38 @@ test("saves a clash only after every place is decided", async () => {
   expect(save).toBeDisabled();
   await user.click(screen.getByLabelText("Both, one after the other"));
   expect(save).toBeEnabled();
+});
+
+test("every tab can be used with a screen reader", async () => {
+  Object.assign(answers, {
+    list_folder: () => [],
+    read_history: () => project.commits,
+    ignore_rules: () => [{ file: ".gitignore", line: 1, text: "*.log", hides: 1 }],
+    ignore_suggestions: () => [],
+    list_snapshots: () => [],
+    list_done: () => [],
+    compare: () => ({
+      base: "0",
+      ours: { commit: "a", commits: project.commits, changes: project.changes },
+      theirs: { commit: "b", commits: [], changes: [] },
+      combining: { kind: "clean" },
+    }),
+  });
+  const user = await openProject();
+  for (const tab of ["Now", "Files", "History", "Compare", "Hidden", "Safety"]) {
+    await user.click(screen.getByRole("button", { name: tab }));
+    expect(await screen.findAllByRole("heading", { level: 1 })).toHaveLength(1);
+    // The simulated browser has no layout, so contrast can't be checked here.
+    const { violations } = await axe.run(document, {
+      rules: {
+        "color-contrast": { enabled: false },
+        // These come from index.html, which the test does not load.
+        "document-title": { enabled: false },
+        "html-has-lang": { enabled: false },
+      },
+    });
+    expect(violations.map(({ id }) => `${tab}: ${id}`)).toEqual([]);
+  }
 });
 
 test("describes rules in plain words", () => {

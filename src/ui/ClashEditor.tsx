@@ -54,7 +54,11 @@ export function ClashEditor({ folder, path }: { folder: string; path: string }) 
       ) : (
         clashes > 0 && (
           <>
-            <p>Or decide each of the {clashes} places separately:</p>
+            <p>
+              {clashes === 1
+                ? "Or decide it here:"
+                : `Or decide each of the ${clashes} places separately:`}
+            </p>
             {parts.map((part, key) => {
               if (part.kind === "same") return <Context key={key} text={part.text} />;
               clashIndex += 1;

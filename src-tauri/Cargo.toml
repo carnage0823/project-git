@@ -25,4 +25,5 @@ serde_json.workspace = true
 
 [dev-dependencies]
 branchboard-testkit = { path = "../crates/testkit" }
+tempfile.workspace = true
 tauri = { version = "2", features = ["test"] }

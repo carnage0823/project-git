@@ -19,6 +19,8 @@ account, and is free and open source. The name is provisional.
 - Discarding changes, with safety copies of uncommitted work and a list of what can be undone
 - Several GitHub accounts at once, each project remembering its own
 - Downloading an online project, and starting to use Git in a plain folder
+- Your own labels for working folders, such as Claude, Codex or Human
+- A practice project to try everything on
 - Light and dark themes
 
 Everything else in the [roadmap](docs/roadmap.md) is still to be built.
@@ -54,11 +56,14 @@ when building: `BRANCHBOARD_GITHUB_CLIENT_ID=… npm run tauri build`. The ID is
 
 ## Make an installer
 
-`npm run tauri build` makes an installer for the system you are on.
+`npm run tauri build` makes an installer for the system you are on. See [Installing](docs/installing.md)
+for what people see when they open an app that isn't signed.
 
 ## Learn more
 
 - [Architecture](docs/architecture.md)
+- [Privacy and safety](docs/privacy-and-safety.md)
+- [Installing](docs/installing.md)
 - [Roadmap](docs/roadmap.md)
 
 ## Licence

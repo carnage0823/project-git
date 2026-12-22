@@ -1,5 +1,7 @@
 //! The desktop shell: passes requests from the window to the core, and holds no Git logic.
 
+mod labels;
+
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
@@ -14,6 +16,7 @@ use branchboard_core::overview::{Commit, FileChange, Overview};
 use branchboard_core::snapshot::{Snapshot, SnapshotKeeper};
 use branchboard_core::{Error, ErrorKind, Git, GitVersion, ProjectWatcher, Repository, Result};
 use branchboard_github::{AccountStore, CanSee, Details, GitHub, Keychain, SignIn, SignInProgress};
+use labels::{LabelMap, Labels};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Builder, Emitter, Manager, Runtime, State};
 
@@ -184,6 +187,26 @@ fn why_hidden(folder: &Path, path: &str) -> Result<Option<Reason>> {
     open(folder)?.why_hidden(path)
 }
 
+/// Opens a pretend project, kept with the app's own files.
+#[tauri::command(async)]
+fn open_practice<R: Runtime>(app: AppHandle<R>) -> Result<PathBuf> {
+    let parent = app.path().app_data_dir().map_err(|error| {
+        Error::new(ErrorKind::NotWritable, "The app has nowhere to keep the practice project.")
+            .with_detail(&error.to_string())
+    })?;
+    Ok(Repository::practice(git()?, &parent.join("practice"))?.overview()?.folder)
+}
+
+#[tauri::command(async)]
+fn list_labels(labels: State<'_, Labels>) -> LabelMap {
+    labels.list()
+}
+
+#[tauri::command(async)]
+fn set_label(labels: State<'_, Labels>, folder: PathBuf, label: &str) -> Result<()> {
+    labels.set(folder, label)
+}
+
 type Store<'a> = State<'a, Arc<AccountStore>>;
 
 #[tauri::command(async)]
@@ -341,6 +364,9 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             propose_undo,
             approve_action,
             cancel_action,
+            open_practice,
+            list_labels,
+            set_label,
             read_clash,
             ignore_rules,
             ignore_suggestions,
@@ -374,6 +400,7 @@ pub fn run() {
             let desk = ActionDesk::with_log(folder.join("done.json"));
             app.manage(desk.with_accounts(accounts.clone()));
             app.manage(accounts);
+            app.manage(Labels::open(folder.join("labels.json")));
             Ok(())
         })
         .run(tauri::generate_context!())

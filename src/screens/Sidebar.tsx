@@ -8,7 +8,7 @@ import { count, lastPart, uploadText } from "../words";
 const PAGE = 30;
 
 export function Sidebar({ project }: { project: Overview }) {
-  const { openProject, busy } = useStore();
+  const { openProject, busy, labels } = useStore();
   const local = project.branches.filter((branch) => !branch.online);
   const online = project.branches.filter((branch) => branch.online);
 
@@ -24,6 +24,7 @@ export function Sidebar({ project }: { project: Overview }) {
               key={item.folder}
               icon={<Folder aria-hidden className="size-4" />}
               name={lastPart(item.folder)}
+              label={labels[item.folder]}
               note={
                 !item.exists
                   ? "Folder is missing"
@@ -118,13 +119,14 @@ function Group({
 type RowProps = {
   icon: ReactNode;
   name: string;
+  label?: string;
   note: string | null;
   selected: boolean;
   disabled?: boolean;
   onClick: () => void;
 };
 
-function Row({ icon, name, note, selected, disabled, onClick }: RowProps) {
+function Row({ icon, name, label, note, selected, disabled, onClick }: RowProps) {
   return (
     <button
       type="button"
@@ -138,6 +140,11 @@ function Row({ icon, name, note, selected, disabled, onClick }: RowProps) {
         <span className="block truncate" title={name}>
           {name}
         </span>
+        {label && (
+          <span className="mr-1 inline-block max-w-full truncate rounded-full border border-line bg-surface px-2 text-xs font-medium text-accent">
+            {label}
+          </span>
+        )}
         {note && <span className="block text-xs font-normal text-muted">{note}</span>}
       </span>
     </button>

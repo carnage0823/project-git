@@ -1,0 +1,36 @@
+# Privacy and safety
+
+## What leaves your computer
+
+The app has no server, no account of its own, and collects no usage data. It goes online only for:
+
+| When | Where | What |
+| --- | --- | --- |
+| You check for updates, get updates, upload or download a project | The address of that project | What Git itself sends |
+| You add a GitHub account, or the app checks which account can see a project | `api.github.com` | That account's token and the project's name |
+
+## Where secrets are kept
+
+Tokens are only in the system keychain. They are never in settings files, logs or the window.
+If the keychain isn't available, signing in fails.
+
+## What the app protects against
+
+| Risk | Protection |
+| --- | --- |
+| Losing uncommitted work | Actions that would overwrite it refuse, or make a safety copy first |
+| Something changes between the preview and your approval | The preview is worked out again. If it differs, nothing is done |
+| A project that tries to trick Git, through file names, links or settings | Names are never read as options, links that lead outside the project are not followed, and Git is started without a shell |
+| Uploading passwords, keys or huge files | A warning that covers every commit about to be uploaded |
+| Using the wrong GitHub account | Each project remembers its account, and the upload preview names it |
+
+## What it can't protect against
+
+- The check for secrets knows common patterns only. It will miss some.
+- Hooks in a project are programs that Git runs, for example when committing. The app leaves them
+  on, because people rely on them. Only work in projects you trust.
+- An AI agent or person with a terminal can change the project without the app. The app shows the
+  result, but can't block it.
+- Files that usually hold secrets, and files over 50 MB, are not in safety copies.
+- Safety copies are ordinary data inside `.git`. Anyone who can read the folder can read them.
+- Undoing an upload isn't possible: others may already have a copy.

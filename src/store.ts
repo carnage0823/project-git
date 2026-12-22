@@ -16,6 +16,7 @@ type State = {
   stale: string | null;
   busy: boolean;
   accounts: Account[];
+  labels: Record<string, string>;
   /** Whether the list of accounts is open. */
   managingAccounts: boolean;
   /** A folder that could be turned into a project, after it failed to open as one. */
@@ -32,6 +33,9 @@ type State = {
   setSnapshots: (on: boolean) => Promise<void>;
   closeProject: () => void;
   startProject: () => Promise<void>;
+  openPractice: () => Promise<void>;
+  loadLabels: () => Promise<void>;
+  setLabel: (folder: string, label: string) => Promise<void>;
   cloneProject: (address: string, account: string | null) => Promise<void>;
   checkOnline: () => Promise<void>;
   showFolder: (folder: string) => Promise<void>;
@@ -90,6 +94,7 @@ export const useStore = create<State>()((set, get) => {
     stale: null,
     busy: false,
     accounts: [],
+    labels: {},
     managingAccounts: false,
     plainFolder: null,
     snapshots: localStorage.getItem(SNAPSHOTS_OFF) === null,
@@ -143,6 +148,22 @@ export const useStore = create<State>()((set, get) => {
     closeProject: () => {
       set({ project: null, viewing: null, error: null, outcome: null });
       void api.stopWatching();
+    },
+    openPractice: () => attempt(async () => load(await api.openPractice())),
+    loadLabels: async () => {
+      try {
+        set({ labels: await api.listLabels() });
+      } catch (error) {
+        set({ error: api.toAppError(error) });
+      }
+    },
+    setLabel: async (folder, label) => {
+      try {
+        await api.setLabel(folder, label);
+      } catch (error) {
+        set({ error: api.toAppError(error) });
+      }
+      await get().loadLabels();
     },
     startProject: async () => {
       const folder = get().plainFolder;

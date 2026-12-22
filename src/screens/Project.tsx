@@ -54,6 +54,9 @@ export function Project({ project }: { project: Overview }) {
         </nav>
         <div className="min-h-0 flex-1 overflow-y-auto p-8">
           <div className="mx-auto max-w-4xl">
+            {!branch && tab !== "now" && (
+              <h1 className="sr-only">{tabs.find((item) => item.tab === tab)?.name}</h1>
+            )}
             {branch ? (
               <BranchView key={branch.fullName} branch={branch} project={project} />
             ) : tab === "files" ? (

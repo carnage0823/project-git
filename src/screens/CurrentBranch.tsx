@@ -9,6 +9,7 @@ import { Notice } from "../ui/Notice";
 import { Empty, Section } from "../ui/Section";
 import { ago, count, headName, unfinishedText, uploadText } from "../words";
 import { CommitBox } from "./CommitBox";
+import { FolderLabel } from "./FolderLabel";
 import { ProjectAccount } from "./ProjectAccount";
 
 export function CurrentBranch({ project }: { project: Overview }) {
@@ -16,6 +17,7 @@ export function CurrentBranch({ project }: { project: Overview }) {
   const { head, changes, commits, upload, unfinished, asides } = project;
   const clashes = changes.filter((change) => change.kind === "conflicted").length;
   const canUpload =
+    !unfinished &&
     head.kind === "branch" &&
     (upload.kind === "notLinked" ||
       upload.kind === "gone" ||
@@ -39,7 +41,7 @@ export function CurrentBranch({ project }: { project: Overview }) {
             Upload
           </Button>
         )}
-        {upload.kind === "linked" && upload.behind > 0 && (
+        {!unfinished && upload.kind === "linked" && upload.behind > 0 && (
           <Button look="primary" onClick={() => propose({ type: "getUpdates" })} disabled={busy}>
             <Download aria-hidden className="size-4" />
             Get updates
@@ -96,6 +98,7 @@ export function CurrentBranch({ project }: { project: Overview }) {
         )}
       </div>
 
+      <FolderLabel folder={project.folder} />
       <ProjectAccount project={project} />
       <CommitBox project={project} />
 

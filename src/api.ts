@@ -245,6 +245,12 @@ export const proposeUndo = (folder: string, undoId: number) =>
 export const approveAction = (id: number) => invoke<Outcome>("approve_action", { id });
 export const cancelAction = (id: number) => invoke<void>("cancel_action", { id });
 
+export const openPractice = () => invoke<string>("open_practice");
+/** Labels by working folder. */
+export const listLabels = () => invoke<Record<string, string>>("list_labels");
+export const setLabel = (folder: string, label: string) =>
+  invoke<void>("set_label", { folder, label });
+
 export const readClash = (folder: string, path: string) =>
   invoke<Clash>("read_clash", { folder, path });
 export const ignoreRules = (folder: string) => invoke<Rule[]>("ignore_rules", { folder });
