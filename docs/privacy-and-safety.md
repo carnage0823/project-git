@@ -17,6 +17,7 @@ The app has no server, no account of its own, and collects no usage data. It goe
 
 Tokens, AI keys and the code for outside agents are only in the system keychain. They are never in settings files, logs or the window.
 Copying an agent's setup puts its code on the clipboard.
+Claude Code started in the panel also gets that code, if you let agents connect.
 If the keychain isn't available, signing in fails.
 
 ## What the app protects against
