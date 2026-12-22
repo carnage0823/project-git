@@ -1,8 +1,9 @@
-import { Moon, RefreshCw, Sparkles, Sun, UserRound } from "lucide-react";
+import { Bot, Moon, RefreshCw, Sparkles, Sun, UserRound } from "lucide-react";
 import { useEffect } from "react";
-import { onProjectChanged, onSnapshotFailed } from "./api";
+import { onAgentAsked, onProjectChanged, onSnapshotFailed } from "./api";
 import { APP_NAME } from "./brand";
 import { AccountsWindow } from "./screens/AccountsWindow";
+import { AgentsWindow } from "./screens/AgentsWindow";
 import { KeysWindow } from "./screens/KeysWindow";
 import { Project } from "./screens/Project";
 import { Welcome } from "./screens/Welcome";
@@ -25,6 +26,12 @@ export function App() {
     loadAccounts,
     loadLabels,
     loadKeys,
+    loadWaiting,
+    waiting,
+    review,
+    catchUp,
+    managingAgents,
+    manageAgents,
     managingKeys,
     asking,
     ask,
@@ -54,6 +61,20 @@ export function App() {
     return () => void listening.then((stop) => stop());
   }, []);
 
+  useEffect(() => {
+    const listening = onAgentAsked(() => void loadWaiting());
+    return () => void listening.then((stop) => stop());
+  }, [loadWaiting]);
+
+  const folder = project?.folder;
+  useEffect(() => {
+    if (!folder) return;
+    void loadWaiting();
+    void catchUp();
+    window.addEventListener("focus", catchUp);
+    return () => window.removeEventListener("focus", catchUp);
+  }, [folder, loadWaiting, catchUp]);
+
   return (
     <div className="flex h-screen flex-col">
       <header className="flex items-center gap-1 border-b border-line bg-surface px-4 py-2">
@@ -78,6 +99,9 @@ export function App() {
             Assistant
           </Button>
         )}
+        <Button look="quiet" onClick={() => manageAgents(true)} aria-label="AI agents">
+          <Bot aria-hidden className="size-4" />
+        </Button>
         <Button look="quiet" onClick={() => manageAccounts(true)} aria-label="GitHub accounts">
           <UserRound aria-hidden className="size-4" />
         </Button>
@@ -95,7 +119,7 @@ export function App() {
       </header>
 
       <main className="flex min-h-0 flex-1 flex-col">
-        <div className="mx-auto w-full max-w-3xl space-y-2 px-4 pt-4 empty:hidden">
+        <div className="mx-auto w-full max-h-[40vh] max-w-3xl shrink-0 space-y-2 overflow-y-auto px-4 pt-4 empty:hidden">
           {error && (
             <Notice tone="danger" detail={error.detail}>
               {error.message}
@@ -115,12 +139,27 @@ export function App() {
               {outcome.message}
             </Notice>
           )}
+          {waiting.map((request) => (
+            <Notice
+              key={request.id}
+              tone="caution"
+              action={
+                <Button onClick={() => review(request)} disabled={busy}>
+                  Review
+                </Button>
+              }
+            >
+              {request.requester.kind === "agent" && `“${request.requester.name}” asks: `}
+              {request.preview.title}
+            </Notice>
+          ))}
           {project && stale && <Notice tone="caution">{stale}</Notice>}
         </div>
         {project ? <Project key={project.folder} project={project} /> : <Welcome />}
       </main>
 
       {managingAccounts && <AccountsWindow />}
+      {managingAgents && <AgentsWindow />}
       {managingKeys && <KeysWindow />}
       <ActionReview />
     </div>

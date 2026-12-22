@@ -5,6 +5,7 @@
 | `src/` | The interface, in React. Decides nothing about Git. |
 | `src-tauri/` | The desktop shell. Passes requests to the core. |
 | `crates/core/` | All Git logic and every safety rule. |
+| `crates/agents/` | The local MCP server for outside agents. |
 | `crates/ai/` | The assistant: providers, and what may be sent to them. |
 | `crates/github/` | GitHub accounts. |
 | `crates/storage/` | Secrets in the system keychain, and small settings in files. |
@@ -68,6 +69,15 @@ name at most one action from a short list. The core turns it into an `Action` pr
 
 Claude is reached through Anthropic's Rust SDK, OpenAI through its Responses API, and Gemini through
 its Interactions API. To add a provider, extend `crates/ai/src/provider.rs`.
+
+## Outside agents
+
+`crates/agents` serves MCP on `127.0.0.1:47615`, only while the person allows it. It speaks the
+2026-07-28 version and the two before it, and keeps no sessions. Before reading a request it checks
+the host name, refuses anything a web page sent, and compares the secret code.
+
+It sees the app through the `Host` trait, which has no way to approve. Both it and the assistant
+turn requests into actions through `Suggestion`, the list of what an AI may ask for.
 
 ## Main choices
 

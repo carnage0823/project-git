@@ -245,6 +245,47 @@ export const proposeUndo = (folder: string, undoId: number) =>
 export const approveAction = (id: number) => invoke<Outcome>("approve_action", { id });
 export const cancelAction = (id: number) => invoke<void>("cancel_action", { id });
 
+/** Requests from outside agents that wait for the person. */
+export const listWaiting = (folder: string) => invoke<Proposal[]>("list_waiting", { folder });
+export const onAgentAsked = (handler: () => void) => listen("agent-asked", handler);
+
+export type AgentKind = "claudeCode" | "codex" | "other";
+export type AgentStatus = { on: boolean; problem: AppError | null };
+
+export const agentStatus = () => invoke<AgentStatus>("agent_status");
+export const turnAgents = (on: boolean) => invoke<AgentStatus>("turn_agents", { on });
+export const renewAgentCode = () => invoke<AgentStatus>("renew_agent_code");
+/** Puts the settings for an agent on the clipboard, without showing them to the window. */
+export const copyAgentSetup = (kind: AgentKind) => invoke<void>("copy_agent_setup", { kind });
+
+export type BranchNews = {
+  name: string;
+  openIn: string | null;
+  what:
+    | { kind: "new"; commits: Commit[] }
+    | { kind: "moved"; commits: Commit[]; rewritten: boolean }
+    | { kind: "deleted" };
+};
+export type News = { since: number; branches: BranchNews[] };
+
+/** What happened since the person last looked, or null if nothing did. */
+export const readNews = (folder: string) => invoke<News | null>("read_news", { folder });
+export const markSeen = (folder: string) => invoke<void>("mark_seen", { folder });
+
+export type ClashAlert = { one: string; other: string; committed: boolean; files: string[] };
+export const clashAlerts = (folder: string) => invoke<ClashAlert[]>("clash_alerts", { folder });
+
+export type Review = {
+  base: string | null;
+  commit: string;
+  commits: number;
+  changes: FileChange[];
+  combining: Comparison["combining"];
+  worries: string[];
+};
+export const reviewBranch = (folder: string, branch: string) =>
+  invoke<Review>("review_branch", { folder, branch });
+
 export type Provider = "anthropic" | "openAi" | "gemini";
 
 export type AiKey = { id: string; label: string; provider: Provider; model: string };

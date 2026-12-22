@@ -3,6 +3,7 @@ import * as api from "./api";
 import type {
   About,
   KeyList,
+  News,
   Account,
   Action,
   AppError,
@@ -28,6 +29,10 @@ type State = {
   accounts: Account[];
   labels: Record<string, string>;
   keys: KeyList;
+  /** Requests from outside agents. */
+  waiting: Proposal[];
+  news: News | null;
+  managingAgents: boolean;
   managingKeys: boolean;
   /** Set while the assistant is open. Each new question gets a new number. */
   asking: { number: number; about: About; question: string } | null;
@@ -48,6 +53,14 @@ type State = {
   closeProject: () => void;
   startProject: () => Promise<void>;
   openPractice: () => Promise<void>;
+  loadWaiting: () => Promise<void>;
+  /** Shows an agent's request for approval. */
+  review: (proposal: Proposal) => void;
+  /** Closes the preview. An agent's request keeps waiting. */
+  later: () => void;
+  catchUp: () => Promise<void>;
+  dismissNews: () => void;
+  manageAgents: (open: boolean) => void;
   loadKeys: () => Promise<void>;
   manageKeys: (open: boolean) => void;
   ask: (about: About, question: string) => void;
@@ -115,6 +128,9 @@ export const useStore = create<State>()((set, get) => {
     accounts: [],
     labels: {},
     keys: { keys: [], chosen: null },
+    waiting: [],
+    news: null,
+    managingAgents: false,
     managingKeys: false,
     asking: null,
     managingAccounts: false,
@@ -151,6 +167,9 @@ export const useStore = create<State>()((set, get) => {
         const project = await api.readProject(folder);
         // The person may have moved to another project in the meantime.
         if (get().project?.folder === folder) set({ project, stale: null });
+        void get().loadWaiting();
+        // Changes that happen while the window is in use are not news.
+        if (document.hasFocus()) void api.markSeen(folder).catch(() => {});
       } catch (error) {
         if (get().project?.folder === folder) set({ stale: api.toAppError(error).message });
       } finally {
@@ -168,10 +187,51 @@ export const useStore = create<State>()((set, get) => {
       await get().refresh();
     },
     closeProject: () => {
-      set({ project: null, viewing: null, asking: null, error: null, outcome: null });
+      set({
+        project: null,
+        viewing: null,
+        asking: null,
+        waiting: [],
+        news: null,
+        error: null,
+        outcome: null,
+      });
       void api.stopWatching();
     },
     openPractice: () => attempt(async () => load(await api.openPractice())),
+    loadWaiting: async () => {
+      const folder = get().project?.folder;
+      if (!folder) return;
+      try {
+        const waiting = await api.listWaiting(folder);
+        if (get().project?.folder === folder) set({ waiting });
+      } catch (error) {
+        set({ error: api.toAppError(error) });
+      }
+    },
+    review: (proposal) => {
+      if (get().busy || get().proposal) return;
+      afterApproval = undefined;
+      set({ proposal, outcome: null, error: null });
+    },
+    later: () => {
+      if (get().proposal?.requester.kind === "agent") set({ proposal: null });
+      else void get().cancel();
+    },
+    catchUp: async () => {
+      const folder = get().project?.folder;
+      if (!folder) return;
+      try {
+        const news = await api.readNews(folder);
+        await api.markSeen(folder);
+        // Earlier news stays until the person puts it away.
+        if (news && get().project?.folder === folder) set({ news });
+      } catch {
+        // Only a convenience: the project itself is still shown correctly.
+      }
+    },
+    dismissNews: () => set({ news: null }),
+    manageAgents: (managingAgents) => set({ managingAgents }),
     loadKeys: async () => {
       try {
         set({ keys: await api.listKeys() });
@@ -271,6 +331,7 @@ export const useStore = create<State>()((set, get) => {
       attempt(async () => {
         const { proposal } = get();
         if (proposal) await api.cancelAction(proposal.id);
+        void get().loadWaiting();
         return { proposal: null };
       }),
   };

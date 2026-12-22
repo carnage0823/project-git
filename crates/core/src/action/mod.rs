@@ -17,9 +17,10 @@ mod files;
 mod hide;
 mod log;
 mod settings;
+mod suggestion;
 mod sync;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -34,6 +35,7 @@ use crate::{Error, ErrorKind, Repository, Result};
 pub use clash::Keep;
 pub use log::Done;
 use log::Log;
+pub use suggestion::Suggestion;
 
 /// Something that can be asked for.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -148,6 +150,22 @@ pub struct Outcome {
     pub message: String,
     /// Pass to [`ActionDesk::propose_undo`].
     pub undo_id: Option<u64>,
+}
+
+/// What became of a request from an outside agent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum Decision {
+    Waiting,
+    Done {
+        message: String,
+    },
+    Declined,
+    Failed {
+        message: String,
+    },
+    /// It never existed, or was long ago.
+    Unknown,
 }
 
 /// An action, or the reverse of one that was carried out here. Reversals can't be asked
@@ -317,16 +335,40 @@ impl Plan {
 
 struct Pending {
     repository: Repository,
+    requester: Requester,
     operation: Operation,
     preview: Preview,
 }
 
+/// How many requests from agents may wait at once, so that none can flood the person.
+const MAX_WAITING: usize = 20;
+const MAX_DECIDED: usize = 200;
+
 #[derive(Default)]
 struct State {
     last_id: u64,
-    pending: HashMap<u64, Pending>,
+    pending: BTreeMap<u64, Pending>,
+    /// Answers for outside agents, which have to ask for them.
+    decided: BTreeMap<u64, Decision>,
     locks: HashMap<PathBuf, Arc<Mutex<()>>>,
     log: Log,
+}
+
+impl Pending {
+    fn is_from_agent(&self) -> bool {
+        matches!(self.requester, Requester::Agent { .. })
+    }
+}
+
+impl State {
+    fn decide(&mut self, id: u64, requester: &Requester, decision: Decision) {
+        if matches!(requester, Requester::Agent { .. }) {
+            self.decided.insert(id, decision);
+            while self.decided.len() > MAX_DECIDED {
+                self.decided.pop_first();
+            }
+        }
+    }
 }
 
 /// Holds proposals until the person decides, then carries out the approved ones.
@@ -380,7 +422,34 @@ impl ActionDesk {
     }
 
     pub fn cancel(&self, id: u64) {
-        lock(&self.state).pending.remove(&id);
+        let mut state = lock(&self.state);
+        if let Some(pending) = state.pending.remove(&id) {
+            state.decide(id, &pending.requester, Decision::Declined);
+        }
+    }
+
+    /// Requests from outside agents about this project, oldest first.
+    pub fn waiting(&self, repository: &Repository) -> Vec<Proposal> {
+        let state = lock(&self.state);
+        let ours = state.pending.iter().filter(|(_, pending)| {
+            pending.is_from_agent() && pending.repository.shared_data == repository.shared_data
+        });
+        ours.map(|(&id, pending)| Proposal {
+            id,
+            folder: pending.repository.folder.clone(),
+            requester: pending.requester.clone(),
+            preview: pending.preview.clone(),
+        })
+        .collect()
+    }
+
+    /// What became of an outside agent's request.
+    pub fn decision(&self, id: u64) -> Decision {
+        let state = lock(&self.state);
+        match state.pending.get(&id) {
+            Some(pending) if pending.is_from_agent() => Decision::Waiting,
+            _ => state.decided.get(&id).cloned().unwrap_or(Decision::Unknown),
+        }
     }
 
     /// Carries out a proposal. Call this only when the person has just approved it.
@@ -398,8 +467,21 @@ impl ActionDesk {
                 state.locks.entry(pending.repository.shared_data.clone()).or_default().clone();
             (pending, folder_lock)
         };
-        let Pending { repository, operation, preview } = pending;
-        let _one_at_a_time = lock(&folder_lock);
+        let requester = pending.requester.clone();
+        let result = {
+            let _one_at_a_time = lock(&folder_lock);
+            self.carry_out(pending)
+        };
+        let decision = match &result {
+            Ok(outcome) => Decision::Done { message: outcome.message.clone() },
+            Err(error) => Decision::Failed { message: error.message.clone() },
+        };
+        lock(&self.state).decide(id, &requester, decision);
+        result
+    }
+
+    fn carry_out(&self, pending: Pending) -> Result<Outcome> {
+        let Pending { repository, operation, preview, .. } = pending;
 
         let changed = |error: Option<Error>| {
             let changed = Error::new(
@@ -451,9 +533,21 @@ impl ActionDesk {
         let preview = self.plan(&repository, &operation)?.preview;
         let folder = repository.folder.clone();
         let mut state = lock(&self.state);
+        if matches!(requester, Requester::Agent { .. })
+            && state.pending.values().filter(|pending| pending.is_from_agent()).count()
+                >= MAX_WAITING
+        {
+            return Err(invalid("Too many requests are already waiting for the person."));
+        }
         state.last_id += 1;
         let id = state.last_id;
-        state.pending.insert(id, Pending { repository, operation, preview: preview.clone() });
+        let pending = Pending {
+            repository,
+            requester: requester.clone(),
+            operation,
+            preview: preview.clone(),
+        };
+        state.pending.insert(id, pending);
         Ok(Proposal { id, folder, requester, preview })
     }
 

@@ -18,13 +18,13 @@ function requesterText(requester: Requester) {
 
 /** The one place where changes are approved, whoever proposed them. */
 export function ActionReview() {
-  const { proposal, busy, approve, cancel } = useStore();
+  const { proposal, busy, approve, cancel, later } = useStore();
   const cancelButton = useRef<HTMLButtonElement>(null);
   if (!proposal) return null;
   const { preview, folder, requester } = proposal;
 
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && cancel()}>
+    <Dialog.Root open onOpenChange={(open) => !open && later()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/40" />
         <Dialog.Content
@@ -61,8 +61,13 @@ export function ActionReview() {
           <Details>{preview.gitCommands.join("\n")}</Details>
 
           <div className="mt-6 flex justify-end gap-2">
+            {requester.kind === "agent" && (
+              <Button look="quiet" onClick={later} disabled={busy}>
+                Decide later
+              </Button>
+            )}
             <Button ref={cancelButton} onClick={cancel} disabled={busy}>
-              Cancel
+              {requester.kind === "agent" ? "Decline" : "Cancel"}
             </Button>
             <Button look="primary" onClick={approve} disabled={busy}>
               Approve

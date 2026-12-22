@@ -7,6 +7,7 @@ mod diff;
 mod everyday;
 mod files;
 mod ignore;
+mod news;
 mod overview;
 mod repository;
 mod snapshot;

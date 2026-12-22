@@ -1,11 +1,14 @@
 //! The desktop shell: passes requests from the window to the core, and holds no Git logic.
 
+mod agents;
 mod labels;
+mod seen;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
+use agents::{Access, AgentKind, AgentStatus, Agents, OnScreen};
 use branchboard_ai::{About, Assistant, Draft, Endpoints, Key, KeyList, KeyStore, Provider, Reply};
 use branchboard_core::account::{self, Account, Accounts, Identity};
 use branchboard_core::action::{Action, ActionDesk, Done, Outcome, Proposal, Requester};
@@ -13,14 +16,17 @@ use branchboard_core::clash::Clash;
 use branchboard_core::diff::{CommitDetails, Comparison, DiffSource, FileDiff, HistoryQuery};
 use branchboard_core::files::{Entry, FilePreview};
 use branchboard_core::ignore::{Reason, Rule, Suggestion};
+use branchboard_core::news::{ClashAlert, Review};
 use branchboard_core::overview::{Commit, FileChange, Overview};
 use branchboard_core::snapshot::{Snapshot, SnapshotKeeper};
 use branchboard_core::{Error, ErrorKind, Git, GitVersion, ProjectWatcher, Repository, Result};
 use branchboard_github::{AccountStore, CanSee, Details, GitHub, SignIn, SignInProgress};
 use branchboard_storage::Keychain;
 use labels::{LabelMap, Labels};
+use seen::{News, Seen};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Builder, Emitter, Manager, Runtime, State};
+use tauri::{AppHandle, Builder, Emitter, Manager, Runtime, State, UserAttentionType};
+use tauri_plugin_clipboard_manager::ClipboardExt;
 
 /// Set when building, once the app is registered with GitHub. Until then people sign in
 /// with a token.
@@ -107,10 +113,12 @@ fn compare(folder: &Path, ours: &str, theirs: &str) -> Result<Comparison> {
 fn watch_project<R: Runtime>(
     app: AppHandle<R>,
     watching: State<'_, Watching>,
+    on_screen: State<'_, OnScreen>,
     folder: &Path,
     snapshots: bool,
 ) -> Result<()> {
     let project = open(folder)?;
+    on_screen.set(Some(project.clone()));
     let changed = app.clone();
     // Sending only fails while the app is closing.
     let watcher = ProjectWatcher::start(&project.folders_to_watch()?, move || {
@@ -133,7 +141,8 @@ fn watch_project<R: Runtime>(
 
 /// Stops watching when the project is closed.
 #[tauri::command]
-fn stop_watching(watching: State<'_, Watching>) {
+fn stop_watching(watching: State<'_, Watching>, on_screen: State<'_, OnScreen>) {
+    on_screen.set(None);
     *watching.0.lock().unwrap_or_else(PoisonError::into_inner) = None;
 }
 
@@ -144,29 +153,89 @@ fn list_snapshots(folder: &Path) -> Result<Vec<Snapshot>> {
 
 /// What was done here through this app, newest first.
 #[tauri::command(async)]
-fn list_done(desk: State<'_, ActionDesk>, folder: &Path) -> Vec<Done> {
+fn list_done(desk: State<'_, Arc<ActionDesk>>, folder: &Path) -> Vec<Done> {
     desk.done(folder)
 }
 
 #[tauri::command(async)]
-fn propose_action(desk: State<'_, ActionDesk>, folder: &Path, action: Action) -> Result<Proposal> {
+fn propose_action(
+    desk: State<'_, Arc<ActionDesk>>,
+    folder: &Path,
+    action: Action,
+) -> Result<Proposal> {
     desk.propose(open(folder)?, Requester::Person, action)
 }
 
 #[tauri::command(async)]
-fn propose_undo(desk: State<'_, ActionDesk>, folder: &Path, undo_id: u64) -> Result<Proposal> {
+fn propose_undo(desk: State<'_, Arc<ActionDesk>>, folder: &Path, undo_id: u64) -> Result<Proposal> {
     desk.propose_undo(open(folder)?, undo_id)
 }
 
 /// Only the Approve button may lead here. Never offer this to an AI tool.
 #[tauri::command(async)]
-fn approve_action(desk: State<'_, ActionDesk>, id: u64) -> Result<Outcome> {
+fn approve_action(desk: State<'_, Arc<ActionDesk>>, id: u64) -> Result<Outcome> {
     desk.approve(id)
 }
 
 #[tauri::command(async)]
-fn cancel_action(desk: State<'_, ActionDesk>, id: u64) {
+fn cancel_action(desk: State<'_, Arc<ActionDesk>>, id: u64) {
     desk.cancel(id);
+}
+
+/// Requests from outside agents that wait for the person.
+#[tauri::command(async)]
+fn list_waiting(desk: State<'_, Arc<ActionDesk>>, folder: &Path) -> Result<Vec<Proposal>> {
+    Ok(desk.waiting(&open(folder)?))
+}
+
+#[tauri::command(async)]
+fn agent_status(agents: State<'_, Agents>) -> AgentStatus {
+    agents.status()
+}
+
+#[tauri::command(async)]
+fn turn_agents(agents: State<'_, Agents>, on: bool) -> Result<AgentStatus> {
+    agents.turn(on)?;
+    Ok(agents.status())
+}
+
+#[tauri::command(async)]
+fn renew_agent_code(agents: State<'_, Agents>) -> Result<AgentStatus> {
+    agents.renew()?;
+    Ok(agents.status())
+}
+
+/// Copies the settings for an agent. The window never gets to see the secret code.
+#[tauri::command(async)]
+fn copy_agent_setup<R: Runtime>(
+    app: AppHandle<R>,
+    agents: State<'_, Agents>,
+    kind: AgentKind,
+) -> Result<()> {
+    app.clipboard().write_text(agents.setup(kind)?).map_err(|error| {
+        Error::new(ErrorKind::NotWritable, "This could not be copied.")
+            .with_detail(&error.to_string())
+    })
+}
+
+#[tauri::command(async)]
+fn read_news(seen: State<'_, Seen>, folder: &Path) -> Result<Option<News>> {
+    seen.news(&open(folder)?)
+}
+
+#[tauri::command(async)]
+fn mark_seen(seen: State<'_, Seen>, folder: &Path) -> Result<()> {
+    seen.mark(&open(folder)?)
+}
+
+#[tauri::command(async)]
+fn clash_alerts(folder: &Path) -> Result<Vec<ClashAlert>> {
+    open(folder)?.clash_alerts()
+}
+
+#[tauri::command(async)]
+fn review_branch(folder: &Path, branch: &str) -> Result<Review> {
+    open(folder)?.review(branch)
 }
 
 #[tauri::command(async)]
@@ -200,12 +269,12 @@ fn open_practice<R: Runtime>(app: AppHandle<R>) -> Result<PathBuf> {
 }
 
 #[tauri::command(async)]
-fn list_labels(labels: State<'_, Labels>) -> LabelMap {
+fn list_labels(labels: State<'_, Arc<Labels>>) -> LabelMap {
     labels.list()
 }
 
 #[tauri::command(async)]
-fn set_label(labels: State<'_, Labels>, folder: PathBuf, label: &str) -> Result<()> {
+fn set_label(labels: State<'_, Arc<Labels>>, folder: PathBuf, label: &str) -> Result<()> {
     labels.set(folder, label)
 }
 
@@ -271,7 +340,7 @@ fn end_conversation(assistant: State<'_, Assistant>, id: u64) {
 #[tauri::command(async)]
 fn propose_suggestion(
     assistant: State<'_, Assistant>,
-    desk: State<'_, ActionDesk>,
+    desk: State<'_, Arc<ActionDesk>>,
     id: u64,
 ) -> Result<Proposal> {
     let (folder, action) = assistant.suggestion(id)?;
@@ -295,7 +364,7 @@ fn check_online(store: Store<'_>, folder: &Path) -> Result<()> {
 #[tauri::command(async)]
 fn clone_project(
     store: Store<'_>,
-    desk: State<'_, ActionDesk>,
+    desk: State<'_, Arc<ActionDesk>>,
     address: &str,
     parent: &Path,
     account: Option<String>,
@@ -415,8 +484,11 @@ fn not_opened(error: &tauri_plugin_opener::Error) -> Error {
 }
 
 fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
-    builder.manage(Watching::default()).manage(SigningIn::default()).invoke_handler(
-        tauri::generate_handler![
+    builder
+        .manage(Watching::default())
+        .manage(SigningIn::default())
+        .manage(OnScreen::default())
+        .invoke_handler(tauri::generate_handler![
             check_git,
             read_project,
             read_commits,
@@ -435,6 +507,15 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             propose_undo,
             approve_action,
             cancel_action,
+            list_waiting,
+            agent_status,
+            turn_agents,
+            renew_agent_code,
+            copy_agent_setup,
+            read_news,
+            mark_seen,
+            clash_alerts,
+            review_branch,
             list_keys,
             add_key,
             update_key,
@@ -467,13 +548,13 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             check_sign_in,
             open_page,
             show_folder,
-        ],
-    )
+        ])
 }
 
 pub fn run() {
     with_commands(Builder::default())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
             let folder = app.path().app_data_dir()?;
             let github = GitHub::new(GITHUB_CLIENT_ID);
@@ -481,14 +562,36 @@ pub fn run() {
             let accounts =
                 Arc::new(AccountStore::open(file, Box::new(Keychain::new("github")), github)?);
             let desk = ActionDesk::with_log(folder.join("done.json"));
-            app.manage(desk.with_accounts(accounts.clone()));
+            let desk = Arc::new(desk.with_accounts(accounts.clone()));
+            app.manage(desk.clone());
             app.manage(accounts);
             let vault = Box::new(Keychain::new("ai"));
             let keys = KeyStore::open(folder.join("keys.json"), vault, Endpoints::default())?;
             let keys = Arc::new(keys);
             app.manage(Assistant::new(keys.clone()));
             app.manage(keys);
-            app.manage(Labels::open(folder.join("labels.json")));
+            let labels = Arc::new(Labels::open(folder.join("labels.json")));
+            app.manage(labels.clone());
+            app.manage(Seen::open(folder.join("seen.json")));
+
+            let window = app.handle().clone();
+            let access = Access {
+                desk,
+                labels,
+                on_screen: app.state::<OnScreen>().inner().clone(),
+                asked: Box::new(move || {
+                    let _ = window.emit("agent-asked", ());
+                    if let Some(window) = window.get_webview_window("main") {
+                        let _ =
+                            window.request_user_attention(Some(UserAttentionType::Informational));
+                    }
+                }),
+            };
+            let vault = Box::new(Keychain::new("agents"));
+            app.manage(Agents::new(folder.join("agents.json"), vault, access));
+            let app = app.handle().clone();
+            // The keychain may ask the person something, which must not hold up the window.
+            std::thread::spawn(move || app.state::<Agents>().resume());
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -509,7 +612,7 @@ mod tests {
     #[test]
     fn window_and_core_understand_each_other() {
         let app = super::with_commands(mock_builder())
-            .manage(super::ActionDesk::default())
+            .manage(std::sync::Arc::new(super::ActionDesk::default()))
             .build(mock_context(noop_assets()))
             .unwrap();
         let window =

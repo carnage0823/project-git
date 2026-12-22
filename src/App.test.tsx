@@ -74,6 +74,18 @@ beforeEach(() => {
     list_accounts: () => [work],
     list_labels: () => ({}),
     list_keys: () => ({ keys: [], chosen: null }),
+    list_waiting: () => [],
+    read_news: () => null,
+    clash_alerts: () => [],
+    review_branch: () => ({
+      base: "a1",
+      commit: "abc",
+      commits: 1,
+      changes: [{ path: "package.json", previousPath: null, kind: "edited", tracked: true }],
+      combining: { kind: "clean" },
+      worries: [],
+    }),
+    agent_status: () => ({ on: false, problem: null }),
     can_sign_in_with_browser: () => false,
     who_can_see: () => [{ account: "2", allowed: true }],
     read_identity: () => ({
@@ -396,6 +408,73 @@ test("the assistant shows what it will send, and its suggestion still needs appr
   await user.click(await screen.findByRole("button", { name: "Look at the suggested step" }));
   expect(await screen.findByRole("dialog")).toHaveTextContent("The AI assistant suggested this.");
   expect(calls).not.toContain("approve_action");
+});
+
+test("an agent's request waits until the person decides", async () => {
+  const request = { ...proposal, id: 9, requester: { kind: "agent", name: "robot" } };
+  answers.list_waiting = () => (calls.includes("cancel_action") ? [] : [request]);
+  const user = await openProject();
+  await user.click(await screen.findByRole("button", { name: "Review" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog).toHaveTextContent("An outside tool calling itself “robot” asked for this.");
+  await user.click(screen.getByRole("button", { name: "Decide later" }));
+  expect(calls).not.toContain("cancel_action");
+  await user.click(await screen.findByRole("button", { name: "Review" }));
+  await user.click(await screen.findByRole("button", { name: "Decline" }));
+  await expect.poll(() => screen.queryByRole("button", { name: "Review" })).toBeNull();
+  expect(calls).not.toContain("approve_action");
+});
+
+test("shows what happened meanwhile, and work that clashes", async () => {
+  const [commit] = project.commits;
+  answers.list_labels = () => ({ "/work/shop-ai": "Claude" });
+  answers.read_project = () => ({
+    ...project,
+    workingFolders: ["/work/shop", "/work/shop-ai"].map((folder) => ({
+      folder,
+      branch: "idea",
+      exists: true,
+      current: folder === "/work/shop",
+      changedFiles: 1,
+    })),
+  });
+  answers.read_news = () => ({
+    since: 0,
+    branches: [
+      {
+        name: "idea",
+        openIn: "/work/shop-ai",
+        what: { kind: "moved", commits: [commit], rewritten: false },
+      },
+      { name: "old", openIn: null, what: { kind: "deleted" } },
+    ],
+  });
+  answers.clash_alerts = () => [
+    { one: "/work/shop", other: "/work/shop-ai", committed: false, files: ["cart.js"] },
+  ];
+  const user = await openProject();
+  const news = await screen.findByRole("region", { name: "While you were away" });
+  expect(news).toHaveTextContent("idea in Claude (shop-ai)1 commit addedAdd cart");
+  expect(
+    await screen.findByText(/shop and Claude \(shop-ai\) are both changing 1 file right now/),
+  ).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Look at idea" }));
+  expect(await screen.findByText(/Changes what runs by itself.*package.json/)).toBeVisible();
+  expect(screen.getByText(/No tests were added or changed/)).toBeVisible();
+});
+
+test("connecting agents is off until the person turns it on", async () => {
+  answers.turn_agents = () => ({ on: true, problem: null });
+  answers.copy_agent_setup = () => null;
+  const user = await openProject();
+  await user.click(screen.getByRole("button", { name: "AI agents" }));
+  const box = await screen.findByRole("checkbox", { name: /Let agents/ });
+  expect(box).not.toBeChecked();
+  expect(screen.queryByText("Connect an agent")).toBeNull();
+  await expect.poll(() => box).toBeEnabled();
+  await user.click(box);
+  await user.click(await screen.findByRole("button", { name: "Copy setup for Claude Code" }));
+  expect(await screen.findByText(/Copied. Paste it into a terminal/)).toBeVisible();
 });
 
 test("describes rules in plain words", () => {

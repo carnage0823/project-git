@@ -13,7 +13,8 @@ The app has no server, no account of its own, and collects no usage data. It goe
 
 ## Where secrets are kept
 
-Tokens and AI keys are only in the system keychain. They are never in settings files, logs or the window.
+Tokens, AI keys and the code for outside agents are only in the system keychain. They are never in settings files, logs or the window.
+Copying an agent's setup puts its code on the clipboard.
 If the keychain isn't available, signing in fails.
 
 ## What the app protects against
@@ -32,6 +33,8 @@ If the keychain isn't available, signing in fails.
 - The check for secrets knows common patterns only. It will miss some.
 - Hooks in a project are programs that Git runs, for example when committing. The app leaves them
   on, because people rely on them. Only work in projects you trust.
+- Programs on this computer can try to connect to the app while agents are allowed. They need the
+  secret code, and web pages are turned away.
 - An AI agent or person with a terminal can change the project without the app. The app shows the
   result, but can't block it.
 - Files that usually hold secrets, and files over 50 MB, are not in safety copies.

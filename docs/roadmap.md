@@ -27,7 +27,7 @@
 - Paste a key to switch provider; several named keys with a default. Never switch provider without asking. Keys live in the system keychain.
 - Help in place: explain this change, write a commit message, explain a conflict, suggest what to do next.
 
-## Release 3: AI agents outside the app
+## Release 3: AI agents outside the app *(Done, tested with the official MCP inspector but not yet with a real agent)*
 - Local MCP server, off by default: agents can identify themselves, read status and propose actions for approval in the app.
 - "While you were away" summary, clash alerts and a review checklist.
 - Known limit: agents with their own terminal can bypass the app; we can show those changes, not block them.

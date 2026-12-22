@@ -22,6 +22,7 @@ account, and is free and open source. The name is provisional.
 - Your own labels for working folders, such as Claude, Codex or Human
 - A practice project to try everything on
 - An optional AI assistant with your own Anthropic, OpenAI or Gemini key. You see what is sent, and it can only suggest
+- Outside agents such as Claude Code can ask for changes that you approve, with a summary of what they did while you were away
 - Light and dark themes
 
 Everything else in the [roadmap](docs/roadmap.md) is still to be built.
@@ -64,6 +65,7 @@ for what people see when they open an app that isn't signed.
 
 - [Architecture](docs/architecture.md)
 - [The AI assistant](docs/ai-assistant.md)
+- [AI agents outside the app](docs/ai-agents.md)
 - [Privacy and safety](docs/privacy-and-safety.md)
 - [Installing](docs/installing.md)
 - [Roadmap](docs/roadmap.md)

@@ -13,6 +13,7 @@ mod error;
 pub mod files;
 mod git;
 pub mod ignore;
+pub mod news;
 pub mod overview;
 mod repository;
 pub mod snapshot;

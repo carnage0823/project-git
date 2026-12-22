@@ -1,0 +1,21 @@
+[package]
+name = "branchboard-agents"
+description = "Lets outside AI agents read a project's state and ask for changes, over MCP."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+base64 = "0.22"
+branchboard-core = { path = "../core" }
+serde.workspace = true
+serde_json.workspace = true
+tiny_http = { version = "0.12", default-features = false }
+
+[dev-dependencies]
+branchboard-testkit = { path = "../testkit" }
+ureq = { version = "3", features = ["json"] }

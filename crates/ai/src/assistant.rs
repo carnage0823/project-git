@@ -2,9 +2,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
-use branchboard_core::action::{Action, Keep};
+use branchboard_core::action::{Action, Suggestion};
 use branchboard_core::check::redact_secrets;
-use branchboard_core::ignore::{Hide, HideFor};
 use branchboard_core::{Error, ErrorKind, Repository, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -46,18 +45,7 @@ the change does.
 static SHAPE: LazyLock<Value> = LazyLock::new(|| {
     let text = json!({ "type": "string" });
     let texts = json!({ "type": "array", "items": text });
-    let kinds = [
-        "none",
-        "commit",
-        "createBranch",
-        "switchBranch",
-        "combine",
-        "setAside",
-        "getUpdates",
-        "upload",
-        "hide",
-        "resolveClash",
-    ];
+    let kinds: Vec<_> = ["none"].into_iter().chain(Suggestion::KINDS).collect();
     json!({
         "type": "object",
         "properties": {
@@ -86,16 +74,6 @@ struct Answer {
     answer: String,
     sources: Vec<String>,
     action: Suggestion,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Suggestion {
-    kind: String,
-    branch: String,
-    message: String,
-    paths: Vec<String>,
-    text: String,
 }
 
 /// Exactly what will be sent, for the person to look at first.
@@ -220,31 +198,6 @@ impl Assistant {
 
     fn lock(&self) -> MutexGuard<'_, BTreeMap<u64, Conversation>> {
         self.conversations.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
-impl Suggestion {
-    /// `None` if it suggests nothing, or something the app doesn't offer to the assistant.
-    fn into_action(self) -> Option<Action> {
-        let Self { kind, branch, message, mut paths, text } = self;
-        Some(match kind.as_str() {
-            "commit" => Action::Commit { message, paths },
-            "createBranch" => Action::CreateBranch { name: branch, start_at: None },
-            "switchBranch" => Action::SwitchBranch { name: branch },
-            "combine" => Action::Combine { branch: format!("refs/heads/{branch}") },
-            "setAside" => Action::SetAside { name: message },
-            "getUpdates" => Action::GetUpdates,
-            "upload" => Action::Upload,
-            "hide" if !paths.is_empty() => Action::Hide {
-                what: paths.into_iter().map(|path| Hide::File { path }).collect(),
-                who: HideFor::Everyone,
-                stop_tracking: false,
-            },
-            "resolveClash" if paths.len() == 1 => {
-                Action::ResolveClash { path: paths.remove(0), keep: Keep::Text { text } }
-            }
-            _ => return None,
-        })
     }
 }
 

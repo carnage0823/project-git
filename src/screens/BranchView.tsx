@@ -1,6 +1,7 @@
 import * as api from "../api";
 import type { Branch, Overview } from "../api";
 import { useStore } from "../store";
+import { ReviewBranch } from "./ReviewBranch";
 import { AskButton } from "../ui/AskButton";
 import { Button } from "../ui/Button";
 import { CommitList } from "../ui/CommitList";
@@ -67,6 +68,8 @@ ${commit}`,
           Explain
         </AskButton>
       </div>
+
+      {project.head.kind === "branch" && <ReviewBranch branch={branch} project={project} />}
 
       <Section title="Recent commits">
         {error ? (

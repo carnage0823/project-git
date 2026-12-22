@@ -11,6 +11,7 @@ import { Empty, Section } from "../ui/Section";
 import { ago, count, headName, unfinishedText, uploadText } from "../words";
 import { CommitBox } from "./CommitBox";
 import { FolderLabel } from "./FolderLabel";
+import { Meanwhile } from "./Meanwhile";
 import { ProjectAccount } from "./ProjectAccount";
 
 export function CurrentBranch({ project }: { project: Overview }) {
@@ -105,6 +106,7 @@ export function CurrentBranch({ project }: { project: Overview }) {
         )}
       </div>
 
+      <Meanwhile project={project} />
       <FolderLabel folder={project.folder} />
       <ProjectAccount project={project} />
       <CommitBox project={project} />
