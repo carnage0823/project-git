@@ -8,6 +8,8 @@ The app has no server, no account of its own, and collects no usage data. It goe
 | --- | --- | --- |
 | You check for updates, get updates, upload or download a project | The address of that project | What Git itself sends |
 | You press Send in the assistant | The AI provider whose key you chose | [What you were shown](ai-assistant.md) |
+| You ask a free AI on this computer | Nobody. It goes to Ollama on this computer | [What you were shown](ai-assistant.md) |
+| You start your own agent in the panel | Its provider, as in any terminal. This app sends nothing | Whatever the agent decides to read, under your agreement with its provider |
 | You add or test an AI key | That provider | The key |
 | You add a GitHub account, or the app checks which account can see a project | `api.github.com` | That account's token and the project's name |
 

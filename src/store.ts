@@ -2,6 +2,7 @@ import { create } from "zustand";
 import * as api from "./api";
 import type {
   About,
+  AgentProgram,
   KeyList,
   News,
   Account,
@@ -32,6 +33,10 @@ type State = {
   /** Requests from outside agents. */
   waiting: Proposal[];
   news: News | null;
+  /** Who answers in the assistant: the chosen key, or an agent inside the window. */
+  talker: Talker;
+  /** Whether the assistant takes the whole window. */
+  wide: boolean;
   managingAgents: boolean;
   managingKeys: boolean;
   /** Set while the assistant is open. Each new question gets a new number. */
@@ -65,6 +70,8 @@ type State = {
   manageKeys: (open: boolean) => void;
   ask: (about: About, question: string) => void;
   closeAssistant: () => void;
+  talkTo: (talker: Talker) => void;
+  widen: (wide: boolean) => void;
   reviewSuggestion: (conversation: number) => Promise<void>;
   loadLabels: () => Promise<void>;
   setLabel: (folder: string, label: string) => Promise<void>;
@@ -84,6 +91,9 @@ type State = {
 
 export type Tab = "now" | "files" | "history" | "compare" | "hidden" | "safety" | "more";
 
+export type Talker = "key" | AgentProgram;
+
+const TALKER = "talker";
 const SNAPSHOTS_OFF = "snapshots-off";
 
 export const useStore = create<State>()((set, get) => {
@@ -130,6 +140,10 @@ export const useStore = create<State>()((set, get) => {
     keys: { keys: [], chosen: null },
     waiting: [],
     news: null,
+    talker:
+      (["claudeCode", "codex"] as const).find((name) => name === localStorage.getItem(TALKER)) ??
+      "key",
+    wide: false,
     managingAgents: false,
     managingKeys: false,
     asking: null,
@@ -191,6 +205,7 @@ export const useStore = create<State>()((set, get) => {
         project: null,
         viewing: null,
         asking: null,
+        wide: false,
         waiting: [],
         news: null,
         error: null,
@@ -242,7 +257,12 @@ export const useStore = create<State>()((set, get) => {
     manageKeys: (managingKeys) => set({ managingKeys }),
     ask: (about, question) =>
       set({ asking: { number: (get().asking?.number ?? 0) + 1, about, question } }),
-    closeAssistant: () => set({ asking: null }),
+    closeAssistant: () => set({ asking: null, wide: false }),
+    talkTo: (talker) => {
+      localStorage.setItem(TALKER, talker);
+      set({ talker });
+    },
+    widen: (wide) => set({ wide }),
     reviewSuggestion: (conversation) =>
       attempt(async () => {
         afterApproval = undefined;

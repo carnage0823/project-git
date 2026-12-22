@@ -10,7 +10,8 @@ const kinds: { kind: AgentKind; name: string; where: string }[] = [
   {
     kind: "claudeCode",
     name: "Claude Code",
-    where: "Paste it into a terminal once and press Enter.",
+    where:
+      "Inside this app it connects by itself. For another terminal, paste this there once and press Enter.",
   },
   {
     kind: "codex",

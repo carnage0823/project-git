@@ -5,10 +5,10 @@ import { Button } from "./Button";
 
 type Props = { about: About; question: string; children: string };
 
-/** Opens the assistant with a question. Hidden until the person has added an AI key. */
+/** Opens the assistant with a question. Hidden until the person has chosen who answers. */
 export function AskButton({ about, question, children }: Props) {
-  const { keys, ask } = useStore();
-  if (!keys.chosen) return null;
+  const { keys, talker, ask } = useStore();
+  if (talker === "key" && !keys.chosen) return null;
   return (
     <Button look="quiet" onClick={() => ask(about, question)}>
       <Sparkles aria-hidden className="size-4" />

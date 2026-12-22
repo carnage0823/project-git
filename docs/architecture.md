@@ -42,6 +42,13 @@ person's files, index and branches are untouched. An ordinary upload never inclu
 `git push --mirror` run elsewhere would. Files that usually hold secrets, and new files over 50 MB,
 are left out, so the app refuses to discard or replace those.
 
+## The agent's terminal
+
+`src-tauri/src/terminal.rs` runs Claude Code or Codex in a pseudo-terminal, and xterm.js shows it.
+The window can only name one of these two programs, never a command. The agent's code for
+connecting to the app goes into its environment, because arguments are visible to other programs.
+`src/agentTerminal.ts` keeps the screens outside React, so that closing the panel ends nothing.
+
 ## Recovery points
 
 Before a commit leaves a branch, because history is rewritten, the branch goes back, or the online

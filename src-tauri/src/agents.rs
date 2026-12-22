@@ -10,6 +10,7 @@ use branchboard_storage::{Vault, read_or_default, write};
 use serde::{Deserialize, Serialize};
 
 use crate::labels::Labels;
+use crate::terminal::Link;
 
 /// Always the same, so that agents keep working after a restart.
 const PORT: u16 = 47_615;
@@ -136,7 +137,7 @@ impl Agents {
 
     /// What to paste into the agent's settings. Contains the secret code.
     pub fn setup(&self, kind: AgentKind) -> Result<String> {
-        let (token, address) = (self.token()?, format!("http://127.0.0.1:{}/mcp", self.port));
+        let (token, address) = (self.token()?, self.address());
         Ok(match kind {
             AgentKind::ClaudeCode => format!(
                 "claude mcp add --transport http branchboard --scope user {address} \
@@ -155,6 +156,18 @@ impl Agents {
                 format!("{:#}", serde_json::json!({ "mcpServers": { "branchboard": server } }))
             }
         })
+    }
+
+    /// For an agent that runs inside the window. Nothing if the connection is off.
+    pub fn link(&self) -> Result<Option<Link>> {
+        if !matches!(*lock(&self.running), Running::On(_)) {
+            return Ok(None);
+        }
+        Ok(Some(Link { address: self.address(), code: self.token()? }))
+    }
+
+    fn address(&self) -> String {
+        format!("http://127.0.0.1:{}/mcp", self.port)
     }
 
     fn start(&self, running: &mut Running) {
@@ -210,9 +223,11 @@ mod tests {
         let agents = make();
         agents.resume();
         assert!(!agents.status().on);
+        assert!(agents.link().unwrap().is_none());
         agents.turn(true).unwrap();
         let status = agents.status();
         assert!(status.on && status.problem.is_none());
+        assert_eq!(agents.link().unwrap().unwrap().code.len(), 64);
 
         let code = agents.setup(AgentKind::ClaudeCode).unwrap();
         assert_eq!(agents.setup(AgentKind::ClaudeCode).unwrap(), code);

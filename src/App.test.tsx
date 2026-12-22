@@ -75,6 +75,7 @@ beforeEach(() => {
     list_accounts: () => [work],
     list_labels: () => ({}),
     list_keys: () => ({ keys: [], chosen: null }),
+    installed_agents: () => ["claudeCode"],
     list_waiting: () => [],
     read_news: () => null,
     clash_alerts: () => [],
@@ -411,6 +412,81 @@ test("the assistant shows what it will send, and its suggestion still needs appr
   expect(calls).not.toContain("approve_action");
 });
 
+test("the person's own agent answers in the same panel, without a key", async () => {
+  const typed: unknown[] = [];
+  let output: { onmessage: (bytes: ArrayBuffer) => void } | undefined;
+  mockIPC((command, payload) => {
+    calls.push(command);
+    if (command === "type_to_agent") typed.push(payload);
+    if (command === "start_agent") {
+      output = (payload as { output: typeof output }).output;
+      expect(payload).toMatchObject({
+        folder: project.folder,
+        program: "claudeCode",
+        resume: false,
+      });
+      return 5;
+    }
+    return answers[command]?.();
+  });
+  const user = await openProject();
+  await user.click(await screen.findByRole("button", { name: "Assistant" }));
+  const who = await screen.findByRole("combobox", { name: "Who answers" });
+  await expect
+    .poll(() => screen.getByRole("option", { name: "Codex (not installed)" }))
+    .toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "I already use Claude Code" }));
+  expect(who).toHaveValue("claudeCode");
+  // Choosing it starts nothing yet.
+  const start = await screen.findByRole("button", { name: "Start Claude Code" });
+  expect(calls).not.toContain("start_agent");
+  await user.click(start);
+  await screen.findByRole("button", { name: "Stop" });
+
+  // Closing the panel leaves it running, and a help button only fills in the question.
+  await user.click(screen.getByRole("button", { name: "Close the assistant" }));
+  await user.click(await screen.findByRole("button", { name: "Suggest a message" }));
+  await user.click(await screen.findByRole("button", { name: "Fill in" }));
+  expect(calls.filter((name) => name === "start_agent")).toHaveLength(1);
+  expect(calls).not.toContain("start_question");
+  expect(typed).toHaveLength(1);
+  expect(JSON.stringify(typed)).not.toMatch(/\\r|\\n/);
+
+  await user.click(screen.getByRole("button", { name: "Stop" }));
+  expect(calls).toContain("stop_agent");
+  output?.onmessage(new ArrayBuffer(0));
+  expect(await screen.findByText("Claude Code has ended.")).toBeVisible();
+  const { violations } = await axe.run(document.body, {
+    rules: { "color-contrast": { enabled: false } },
+  });
+  expect(violations.map(({ id }) => id)).toEqual([]);
+});
+
+test("keys and a free AI on this computer are chosen in the same place", async () => {
+  const paid = { id: "k", label: "Work", provider: "anthropic", model: "claude-opus-5-6" };
+  const own = { id: "o", label: "On this computer", provider: "local", model: "gemma4" };
+  let keys = { keys: [paid], chosen: "k" };
+  answers.list_keys = () => keys;
+  answers.add_key = () => {
+    keys = { keys: [paid, own], chosen: "o" };
+    return own;
+  };
+  answers.choose_key = () => {
+    keys = { ...keys, chosen: "k" };
+  };
+  const user = await openProject();
+  await user.click(await screen.findByRole("button", { name: "Assistant" }));
+  const who = await screen.findByRole("combobox", { name: "Who answers" });
+  expect(who).toHaveValue("k");
+  await user.selectOptions(who, "add");
+  await user.click(await screen.findByRole("button", { name: "Use Ollama" }));
+  await expect.poll(() => (who as HTMLSelectElement).value).toBe("o");
+  await user.keyboard("{Escape}");
+  await user.selectOptions(who, "k");
+  await expect.poll(() => (who as HTMLSelectElement).value).toBe("k");
+  expect(calls).toContain("choose_key");
+});
+
 test("an agent's request waits until the person decides", async () => {
   const request = { ...proposal, id: 9, requester: { kind: "agent", name: "robot" } };
   answers.list_waiting = () => (calls.includes("cancel_action") ? [] : [request]);
@@ -475,7 +551,7 @@ test("connecting agents is off until the person turns it on", async () => {
   await expect.poll(() => box).toBeEnabled();
   await user.click(box);
   await user.click(await screen.findByRole("button", { name: "Copy setup for Claude Code" }));
-  expect(await screen.findByText(/Copied. Paste it into a terminal/)).toBeVisible();
+  expect(await screen.findByText(/Copied. Inside this app it connects by itself/)).toBeVisible();
 });
 
 test("a dangerous action needs a second confirmation", async () => {

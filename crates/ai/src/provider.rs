@@ -16,6 +16,11 @@ use ureq::{Agent, Body, RequestBuilder};
 
 const MAX_TOKENS: i64 = 16_000;
 const PATIENCE: Duration = Duration::from_secs(180);
+/// This computer may first have to load the model.
+const LOCAL_PATIENCE: Duration = Duration::from_secs(600);
+/// How much the model has to keep in mind at once, in tokens. More takes more memory.
+const LOCAL_ROOM: std::ops::RangeInclusive<usize> = 8_192..=65_536;
+const LOCAL_ANSWER: usize = 4_096;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,6 +28,8 @@ pub enum Provider {
     Anthropic,
     OpenAi,
     Gemini,
+    /// Ollama on this computer. It has no key.
+    Local,
 }
 
 /// Where the providers are. Changed only by tests.
@@ -31,6 +38,7 @@ pub struct Endpoints {
     pub anthropic: String,
     pub open_ai: String,
     pub gemini: String,
+    pub local: String,
 }
 
 impl Default for Endpoints {
@@ -39,6 +47,7 @@ impl Default for Endpoints {
             anthropic: "https://api.anthropic.com".into(),
             open_ai: "https://api.openai.com".into(),
             gemini: "https://generativelanguage.googleapis.com".into(),
+            local: "http://127.0.0.1:11434".into(),
         }
     }
 }
@@ -69,6 +78,7 @@ impl Provider {
             Self::Anthropic => "Anthropic",
             Self::OpenAi => "OpenAI",
             Self::Gemini => "Google Gemini",
+            Self::Local => "Ollama",
         }
     }
 
@@ -91,6 +101,8 @@ impl Provider {
             Self::Anthropic => "claude-opus-5-6",
             Self::OpenAi => "gpt-6.3-astra",
             Self::Gemini => "gemini-3.6-flash",
+            // Whichever the person has downloaded.
+            Self::Local => "",
         }
     }
 }
@@ -125,6 +137,21 @@ impl Connection<'_> {
                     .map(Into::into)
                     .collect())
             }
+            Provider::Local => {
+                let answer = self.read(self.get("/api/tags"))?;
+                let models = answer["models"].as_array().into_iter().flatten();
+                // Ollama also offers models that run on its own servers.
+                Ok(models
+                    .filter(|model| {
+                        ["remote_host", "remote_model"]
+                            .iter()
+                            .all(|field| model[field].as_str().unwrap_or_default().is_empty())
+                    })
+                    .filter_map(|model| model["name"].as_str())
+                    .filter(|name| !name.ends_with("cloud"))
+                    .map(Into::into)
+                    .collect())
+            }
         }
     }
 
@@ -133,6 +160,7 @@ impl Connection<'_> {
             Provider::Anthropic => self.ask_claude(model, request),
             Provider::OpenAi => self.ask_open_ai(model, request),
             Provider::Gemini => self.ask_gemini(model, request),
+            Provider::Local => self.ask_local(model, request),
         }
     }
 
@@ -299,9 +327,60 @@ impl Connection<'_> {
         }
     }
 
-    fn agent() -> Agent {
-        Agent::config_builder()
-            .timeout_global(Some(PATIENCE))
+    fn ask_local(&self, model: &str, request: &Request) -> Result<String> {
+        // The person was told that nothing leaves this computer.
+        if !self.models()?.iter().any(|name| name == model) {
+            return Err(Error::new(
+                ErrorKind::NoAccess,
+                "That model is not on this computer any more. Choose another under AI keys.",
+            ));
+        }
+        let mut messages = vec![json!({ "role": "system", "content": request.instructions })];
+        messages.extend(request.turns.iter().map(|turn| {
+            let role = if turn.from_person { "user" } else { "assistant" };
+            json!({ "role": role, "content": turn.text })
+        }));
+        // Ollama silently drops what doesn't fit, so ask for enough room. A token is rarely
+        // shorter than three bytes.
+        let length: usize = request.turns.iter().map(|turn| turn.text.len()).sum();
+        let room = (request.instructions.len() + length) / 3 + LOCAL_ANSWER;
+        if room > *LOCAL_ROOM.end() {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                "That is too much for an AI on this computer. Ask about something smaller.",
+            ));
+        }
+        let answer = self.send(
+            "/api/chat",
+            &json!({
+                "model": model,
+                "messages": messages,
+                "stream": false,
+                "format": request.schema,
+                "options": {
+                    "num_ctx": room.next_multiple_of(4_096).max(*LOCAL_ROOM.start()),
+                    "num_predict": LOCAL_ANSWER,
+                },
+            }),
+        )?;
+        match (answer["done"].as_bool(), answer["done_reason"].as_str()) {
+            (Some(true), Some("length")) => Err(cut_off()),
+            (Some(true), _) => {
+                answer["message"]["content"].as_str().map(Into::into).ok_or_else(unclear)
+            }
+            _ => Err(unclear()),
+        }
+    }
+
+    fn agent(&self) -> Agent {
+        let local = self.provider == Provider::Local;
+        let mut config = Agent::config_builder();
+        if local {
+            // A proxy is another computer.
+            config = config.proxy(None);
+        }
+        config
+            .timeout_global(Some(if local { LOCAL_PATIENCE } else { PATIENCE }))
             .http_status_as_error(false)
             // A redirect could carry the key to another site.
             .max_redirects(0)
@@ -313,6 +392,7 @@ impl Connection<'_> {
     fn address(&self, path: &str) -> String {
         let site = match self.provider {
             Provider::Gemini => &self.endpoints.gemini,
+            Provider::Local => &self.endpoints.local,
             _ => &self.endpoints.open_ai,
         };
         format!("{site}{path}")
@@ -321,16 +401,17 @@ impl Connection<'_> {
     fn with_key<B>(&self, request: RequestBuilder<B>) -> RequestBuilder<B> {
         match self.provider {
             Provider::Gemini => request.header("x-goog-api-key", self.secret),
+            Provider::Local => request,
             _ => request.header("Authorization", format!("Bearer {}", self.secret)),
         }
     }
 
     fn get(&self, path: &str) -> std::result::Result<Response<Body>, ureq::Error> {
-        self.with_key(Self::agent().get(self.address(path))).call()
+        self.with_key(self.agent().get(self.address(path))).call()
     }
 
     fn send(&self, path: &str, body: &Value) -> Result<Value> {
-        self.read(self.with_key(Self::agent().post(self.address(path))).send_json(body))
+        self.read(self.with_key(self.agent().post(self.address(path))).send_json(body))
     }
 
     fn read(&self, answer: std::result::Result<Response<Body>, ureq::Error>) -> Result<Value> {
@@ -343,7 +424,10 @@ impl Connection<'_> {
         if status == 200 {
             return body.ok_or_else(unclear);
         }
-        let said = body.as_ref().and_then(|body| body["error"]["message"].as_str());
+        let said = body.as_ref().and_then(|body| {
+            // Ollama gives only the text.
+            body["error"]["message"].as_str().or_else(|| body["error"].as_str())
+        });
         Err(self.explain(status, said.unwrap_or_default()))
     }
 
@@ -351,6 +435,9 @@ impl Connection<'_> {
         let name = self.provider.name();
         // Providers repeat part of the key when they refuse it.
         let said = if status == 401 { "" } else { said };
+        if self.provider == Provider::Local {
+            return failed("The AI on this computer could not answer.", said);
+        }
         let (kind, message) = match status {
             400 if self.provider == Provider::Gemini && said.contains("API key") => {
                 return Error::new(
@@ -376,6 +463,13 @@ impl Connection<'_> {
     }
 
     fn offline(&self, detail: &str) -> Error {
+        if self.provider == Provider::Local {
+            return Error::new(
+                ErrorKind::AiFailed,
+                "Ollama isn't running on this computer. Open it, or install it first.",
+            )
+            .with_detail(detail);
+        }
         let message = format!("{} could not be reached. Are you online?", self.provider.name());
         Error::new(ErrorKind::Offline, message).with_detail(detail)
     }

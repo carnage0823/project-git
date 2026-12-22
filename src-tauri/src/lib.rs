@@ -3,6 +3,7 @@
 mod agents;
 mod labels;
 mod seen;
+mod terminal;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -26,8 +27,10 @@ use branchboard_storage::Keychain;
 use labels::{LabelMap, Labels};
 use seen::{News, Seen};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Builder, Emitter, Manager, Runtime, State, UserAttentionType};
+use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::{AppHandle, Builder, Emitter, Manager, RunEvent, Runtime, State, UserAttentionType};
 use tauri_plugin_clipboard_manager::ClipboardExt;
+use terminal::{Program, Size, Terminals};
 
 /// Set when building, once the app is registered with GitHub. Until then people sign in
 /// with a token.
@@ -218,6 +221,47 @@ fn copy_agent_setup<R: Runtime>(
         Error::new(ErrorKind::NotWritable, "This could not be copied.")
             .with_detail(&error.to_string())
     })
+}
+
+#[tauri::command(async)]
+fn installed_agents() -> Vec<Program> {
+    terminal::installed()
+}
+
+/// Starts the person's own agent in a terminal inside the window. Only a click leads here.
+/// `output` gets everything it prints, then an empty message once it has ended.
+#[tauri::command(async)]
+fn start_agent(
+    terminals: State<'_, Terminals>,
+    agents: State<'_, Agents>,
+    folder: &Path,
+    program: Program,
+    resume: bool,
+    size: Size,
+    output: Channel<InvokeResponseBody>,
+) -> Result<u64> {
+    // Only real projects.
+    open(folder)?;
+    let show = move |bytes| {
+        // Sending only fails while the window is closing.
+        let _ = output.send(InvokeResponseBody::Raw(bytes));
+    };
+    terminals.start(folder, program, resume, agents.link()?, size, show)
+}
+
+#[tauri::command]
+fn type_to_agent(terminals: State<'_, Terminals>, id: u64, text: String) -> Result<()> {
+    terminals.type_text(id, text)
+}
+
+#[tauri::command]
+fn resize_agent(terminals: State<'_, Terminals>, id: u64, size: Size) -> Result<()> {
+    terminals.resize(id, size)
+}
+
+#[tauri::command(async)]
+fn stop_agent(terminals: State<'_, Terminals>, id: u64) {
+    terminals.stop(id);
 }
 
 #[tauri::command(async)]
@@ -484,6 +528,7 @@ enum Page {
     GetGit,
     Tokens,
     SignIn,
+    GetOllama,
 }
 
 #[tauri::command(async)]
@@ -494,6 +539,7 @@ fn open_page(page: Page) -> Result<()> {
             "https://github.com/settings/tokens/new?scopes=repo,workflow&description=Branchboard"
         }
         Page::SignIn => "https://github.com/login/device",
+        Page::GetOllama => "https://ollama.com/download",
     };
     tauri_plugin_opener::open_url(address, None::<&str>).map_err(|error| not_opened(&error))
 }
@@ -515,6 +561,7 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         .manage(Watching::default())
         .manage(SigningIn::default())
         .manage(OnScreen::default())
+        .manage(Terminals::default())
         .invoke_handler(tauri::generate_handler![
             check_git,
             read_project,
@@ -544,6 +591,11 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             turn_agents,
             renew_agent_code,
             copy_agent_setup,
+            installed_agents,
+            start_agent,
+            type_to_agent,
+            resize_agent,
+            stop_agent,
             read_news,
             mark_seen,
             clash_alerts,
@@ -626,8 +678,13 @@ pub fn run() {
             std::thread::spawn(move || app.state::<Agents>().resume());
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("the app window could not be started");
+        .build(tauri::generate_context!())
+        .expect("the app window could not be started")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                app.state::<Terminals>().stop_all();
+            }
+        });
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 /** The only file that talks to the Rust side. Types mirror `crates/core`. */
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 
@@ -207,7 +207,7 @@ export type Identity = {
 
 export type CanSee = { account: string; allowed: boolean | null };
 
-export type Page = "getGit" | "tokens" | "signIn";
+export type Page = "getGit" | "tokens" | "signIn" | "getOllama";
 
 export type Snapshot = { id: string; time: number; reason: string; branch: string };
 
@@ -298,6 +298,28 @@ export const agentStatus = () => invoke<AgentStatus>("agent_status");
 export const turnAgents = (on: boolean) => invoke<AgentStatus>("turn_agents", { on });
 export const renewAgentCode = () => invoke<AgentStatus>("renew_agent_code");
 /** Puts the settings for an agent on the clipboard, without showing them to the window. */
+/** An agent that can run inside the window. */
+export type AgentProgram = "claudeCode" | "codex";
+type Size = { rows: number; cols: number };
+
+export const installedAgents = () => invoke<AgentProgram[]>("installed_agents");
+
+/** `show` gets what the agent prints, then nothing at all once it has ended. */
+export const startAgent = (
+  folder: string,
+  program: AgentProgram,
+  resume: boolean,
+  size: Size,
+  show: (bytes: ArrayBuffer) => void,
+) => {
+  const output = new Channel<ArrayBuffer>(show);
+  return invoke<number>("start_agent", { folder, program, resume, size, output });
+};
+export const typeToAgent = (id: number, text: string) =>
+  invoke<void>("type_to_agent", { id, text });
+export const resizeAgent = (id: number, size: Size) => invoke<void>("resize_agent", { id, size });
+export const stopAgent = (id: number) => invoke<void>("stop_agent", { id });
+
 export const copyAgentSetup = (kind: AgentKind) => invoke<void>("copy_agent_setup", { kind });
 
 export type BranchNews = {
@@ -328,7 +350,8 @@ export type Review = {
 export const reviewBranch = (folder: string, branch: string) =>
   invoke<Review>("review_branch", { folder, branch });
 
-export type Provider = "anthropic" | "openAi" | "gemini";
+/** `local` is Ollama on this computer, which needs no key. */
+export type Provider = "anthropic" | "openAi" | "gemini" | "local";
 
 export type AiKey = { id: string; label: string; provider: Provider; model: string };
 

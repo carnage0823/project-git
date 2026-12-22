@@ -2,7 +2,36 @@
 
 Optional. The rest of the app works without it.
 
-## Set it up
+Open **Assistant** and choose at the top who answers:
+
+| Who | Needs | Good for |
+| --- | --- | --- |
+| Your own Claude Code or Codex | The program, installed and signed in. No key | Building, and big questions about the code |
+| A free AI on this computer | [Ollama](https://ollama.com) with a downloaded model. No key, no account | Help with Git, without anything leaving the computer |
+| Anthropic, OpenAI or Google | A key | Help with Git, with stronger answers |
+
+## Your own agent
+
+**Start** opens your own, unchanged program in a terminal inside the panel, in the folder of the
+open project. It uses the sign-in and the plan limits it already has. The app never sees or copies
+that sign-in: it only passes on what you type and what the agent prints.
+
+- It works as in any terminal. It can read and change the project by itself, and asks you in its own
+  way. The preview before sending, the hidden secrets and the approvals below don't apply to it.
+- It keeps running while the panel is closed or another project is open. **Stop** ends it, and so
+  does quitting the app. **Continue the last conversation** picks up where it was.
+- Help buttons such as **Explain** only fill in the question. You press Enter.
+- If agents may connect (robot button), Claude Code started here can also see the window and ask for
+  your approval in it. Codex needs the setup from that window once.
+- F6 leaves the terminal with the keyboard. The button with two arrows makes the panel larger.
+
+## A free AI on this computer
+
+Install Ollama, download a model in it, and choose **Use Ollama** under **AI keys**. The app talks
+only to `127.0.0.1:11434`, and leaves out the models that Ollama runs on its own servers. The rest
+of this page applies here too.
+
+## Use a key
 
 1. Make a key with a provider. You pay that provider directly.
    - Anthropic: [platform.claude.com](https://platform.claude.com)

@@ -46,9 +46,10 @@ impl KeyStore {
     /// Checks a key with its provider, then keeps it and uses it from now on. The provider is
     /// recognised from the key, unless the person says which one it is.
     pub fn add(&self, label: &str, provider: Option<Provider>, secret: &str) -> Result<Key> {
-        let secret = secret.trim();
+        let local = provider == Some(Provider::Local);
+        let secret = if local { "" } else { secret.trim() };
         // Anything else could not be sent, and is certainly not a key.
-        if secret.is_empty() || !secret.chars().all(|c| c.is_ascii_graphic()) {
+        if !local && (secret.is_empty() || !secret.chars().all(|c| c.is_ascii_graphic())) {
             return Err(invalid("That doesn't look like a key."));
         }
         let provider = provider
@@ -60,7 +61,15 @@ impl KeyStore {
             usual.into()
         } else {
             models.into_iter().next().ok_or_else(|| {
-                Error::new(ErrorKind::NoAccess, "This key works, but may not use any model.")
+                Error::new(
+                    ErrorKind::NoAccess,
+                    if local {
+                        "Ollama is running, but has no model on this computer yet. Download one in \
+                         Ollama, then try again."
+                    } else {
+                        "This key works, but may not use any model."
+                    },
+                )
             })?
         };
 
@@ -68,12 +77,19 @@ impl KeyStore {
         let label = label.trim();
         let key = Key {
             id: now.as_millis().to_string(),
-            label: if label.is_empty() { provider.name() } else { label }.into(),
+            label: match label {
+                "" if local => "On this computer",
+                "" => provider.name(),
+                label => label,
+            }
+            .into(),
             provider,
             model,
         };
         let mut list = self.lock();
-        self.vault.save(&key.id, secret)?;
+        if !local {
+            self.vault.save(&key.id, secret)?;
+        }
         list.keys.push(key.clone());
         list.chosen = Some(key.id.clone());
         write(&self.file, &*list)?;
@@ -105,7 +121,9 @@ impl KeyStore {
     /// moves to another provider by itself.
     pub fn remove(&self, id: &str) -> Result<()> {
         let mut list = self.lock();
-        self.vault.delete(id)?;
+        if !list.keys.iter().any(|key| key.id == id && key.provider == Provider::Local) {
+            self.vault.delete(id)?;
+        }
         list.keys.retain(|key| key.id != id);
         list.chosen.take_if(|chosen| chosen == id);
         write(&self.file, &*list)
@@ -114,7 +132,7 @@ impl KeyStore {
     /// Asks the provider which models this key can use. Sends no project content.
     pub fn models(&self, id: &str) -> Result<Vec<String>> {
         let key = self.find(id)?;
-        self.connect(key.provider, &self.vault.read(id)?).models()
+        self.connect(key.provider, &self.secret(&key)?).models()
     }
 
     pub(crate) fn chosen(&self) -> Result<Key> {
@@ -125,7 +143,11 @@ impl KeyStore {
     }
 
     pub(crate) fn ask(&self, key: &Key, request: &Request) -> Result<String> {
-        self.connect(key.provider, &self.vault.read(&key.id)?).ask(&key.model, request)
+        self.connect(key.provider, &self.secret(key)?).ask(&key.model, request)
+    }
+
+    fn secret(&self, key: &Key) -> Result<String> {
+        if key.provider == Provider::Local { Ok(String::new()) } else { self.vault.read(&key.id) }
     }
 
     fn connect<'a>(&'a self, provider: Provider, secret: &'a str) -> Connection<'a> {

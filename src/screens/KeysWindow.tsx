@@ -15,9 +15,17 @@ const providers: { provider: Provider; name: string; page: string }[] = [
 
 /** AI keys: paste one to use that provider, keep several, choose between them. */
 export function KeysWindow() {
-  const { keys, loadKeys, manageKeys } = useStore();
+  const { keys, loadKeys, manageKeys, talkTo } = useStore();
   const [error, setError] = useState<AppError | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const own = keys.keys.find((key) => key.provider === "local");
+  /** Chooses who answers from now on. */
+  const choose = (step: () => Promise<unknown>) =>
+    attempt(async () => {
+      await step();
+      talkTo("key");
+    });
 
   async function attempt(step: () => Promise<unknown>) {
     setBusy(true);
@@ -37,7 +45,7 @@ export function KeysWindow() {
   return (
     <Window
       title="AI keys"
-      description="The chosen key decides who answers. Keys stay in this computer's keychain, and the provider bills you directly."
+      description="Keys stay in this computer's keychain, and the provider bills you directly."
       close={() => manageKeys(false)}
     >
       {error && (
@@ -55,18 +63,37 @@ export function KeysWindow() {
             chosen={key.id === keys.chosen}
             busy={busy}
             attempt={attempt}
+            choose={choose}
           />
         ))}
       </ul>
-      <AddKey busy={busy} attempt={attempt} />
+      {!own && (
+        <section className="mt-6 text-sm">
+          <h3 className="font-semibold">Free, on this computer</h3>
+          <p className="mt-1 text-muted">
+            Ollama is a free program that runs AI models on your own computer. Nothing you ask
+            leaves it. Download a model in Ollama first. Answers are slower and usually weaker than
+            with a key, and a large model needs a strong computer.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button disabled={busy} onClick={() => choose(() => api.addKey("", "local", ""))}>
+              Use Ollama
+            </Button>
+            <Button look="quiet" onClick={() => attempt(() => api.openPage("getOllama"))}>
+              Get Ollama
+            </Button>
+          </div>
+        </section>
+      )}
+      <AddKey busy={busy} attempt={choose} />
     </Window>
   );
 }
 
 type Attempt = (step: () => Promise<unknown>) => Promise<boolean>;
-type RowProps = { item: AiKey; chosen: boolean; busy: boolean; attempt: Attempt };
+type RowProps = { item: AiKey; chosen: boolean; busy: boolean; attempt: Attempt; choose: Attempt };
 
-function KeyRow({ item, chosen, busy, attempt }: RowProps) {
+function KeyRow({ item, chosen, busy, attempt, choose }: RowProps) {
   const [models, setModels] = useState<string[] | null>(null);
   const [leaving, setLeaving] = useState(false);
 
@@ -79,12 +106,13 @@ function KeyRow({ item, chosen, busy, attempt }: RowProps) {
             name="chosen-key"
             checked={chosen}
             disabled={busy}
-            onChange={() => attempt(() => api.chooseKey(item.id))}
+            onChange={() => choose(() => api.chooseKey(item.id))}
           />
           <span className="min-w-0">
             <span className="block font-medium break-words">{item.label}</span>
             <span className="block break-words text-muted">
-              {providers.find(({ provider }) => provider === item.provider)?.name}, {item.model}
+              {providers.find(({ provider }) => provider === item.provider)?.name ?? "Ollama"},{" "}
+              {item.model}
             </span>
           </span>
         </label>
@@ -106,7 +134,7 @@ function KeyRow({ item, chosen, busy, attempt }: RowProps) {
       </div>
       {models && (
         <label className="mt-3 block">
-          <span className="mb-1 block font-medium">This key works. Model to use:</span>
+          <span className="mb-1 block font-medium">This works. Model to use:</span>
           <select
             className={inputLook}
             value={item.model}
@@ -123,14 +151,14 @@ function KeyRow({ item, chosen, busy, attempt }: RowProps) {
       )}
       {leaving && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <p className="min-w-0 flex-1">Forget this key on this computer?</p>
+          <p className="min-w-0 flex-1">Remove this from the app?</p>
           <Button onClick={() => setLeaving(false)}>Keep</Button>
           <Button
             look="primary"
             disabled={busy}
             onClick={() => attempt(() => api.removeKey(item.id))}
           >
-            Forget it
+            Remove it
           </Button>
         </div>
       )}

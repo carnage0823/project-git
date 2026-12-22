@@ -24,6 +24,7 @@ account, and is free and open source. The name is provisional.
 - An optional AI assistant with your own Anthropic, OpenAI or Gemini key. You see what is sent, and it can only suggest
 - Outside agents such as Claude Code can ask for changes that you approve, with a summary of what they did while you were away
 - Guided ways to recover lost work, find what broke, tidy commits, see who changed a line and mark versions
+- One panel for your own Claude Code or Codex, a free AI on your computer, or your own keys
 - A searchable list of actions that also understands Git commands
 - Light and dark themes
 

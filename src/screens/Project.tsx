@@ -31,14 +31,14 @@ const tabs: { tab: Tab; name: string; Icon: typeof House }[] = [
 ];
 
 export function Project({ project }: { project: Overview }) {
-  const { viewing, tab, show, asking } = useStore();
+  const { viewing, tab, show, asking, wide } = useStore();
   // It may have been deleted while it was on screen.
   const branch = project.branches.find((item) => item.fullName === viewing);
 
   return (
     <div className="flex min-h-0 flex-1">
-      <Sidebar project={project} />
-      <div className="flex min-w-0 flex-1 flex-col">
+      {!wide && <Sidebar project={project} />}
+      <div className={wide ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
         <nav aria-label="Views" className="@container border-b border-line px-6 pt-2">
           <div className="flex gap-1 overflow-x-auto">
             {tabs.map(({ tab: name, name: label, Icon }) => {

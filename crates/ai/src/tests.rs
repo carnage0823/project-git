@@ -49,7 +49,21 @@ fn fake() -> Fake {
             let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
             let text = said.lock().unwrap().to_string();
             let path = head.split(' ').nth(1).unwrap_or_default().to_owned();
-            let (status, answer) = if !head.contains("good") {
+            let (status, answer) = if path == "/api/tags" {
+                (
+                    200,
+                    json!({ "models": [
+                    { "name": "gemma4:cloud" },
+                    { "name": "big", "remote_host": "https://ollama.com:443", "remote_model": "big" },
+                    { "name": "gemma4:latest", "size": 1 },
+                ] }),
+                )
+            } else if path == "/api/chat" {
+                (
+                    200,
+                    json!({ "message": { "role": "assistant", "content": text, "thinking": "Hm." }, "done": true, "done_reason": "stop" }),
+                )
+            } else if !head.contains("good") {
                 (
                     401,
                     json!({ "type": "error", "error": { "type": "authentication_error", "message": "bad key sk-secret" } }),
@@ -99,8 +113,12 @@ fn fake() -> Fake {
         }
     });
     let folder = tempfile::tempdir().unwrap();
-    let endpoints =
-        Endpoints { anthropic: address.clone(), open_ai: address.clone(), gemini: address };
+    let endpoints = Endpoints {
+        anthropic: address.clone(),
+        open_ai: address.clone(),
+        gemini: address.clone(),
+        local: address,
+    };
     let keys = KeyStore::open(
         folder.path().join("keys.json"),
         Box::new(MemoryVault::default()),
@@ -197,6 +215,32 @@ fn every_provider_gets_exactly_what_was_shown() {
                 && sent.contains("And why?")
         );
     }
+}
+
+#[test]
+fn an_ai_on_this_computer_needs_no_key_and_is_never_one_in_the_cloud() {
+    let fake = fake();
+    let local = fake.keys.add("", Some(Provider::Local), "").unwrap();
+    assert_eq!((local.label.as_str(), local.model.as_str()), ("On this computer", "gemma4:latest"));
+    let repo = TestRepo::with_commit();
+    repo.write("cart.js", &"total = 1\n".repeat(1_500));
+    let assistant = Assistant::new(fake.keys.clone());
+    let about = changes(&["cart.js"]);
+    let draft = assistant.start(&open(&repo), &about, "What is this?").unwrap();
+    assert_eq!(assistant.send(draft.id).unwrap().text, "It adds totals.");
+    let (head, body) = fake.seen.lock().unwrap().last().unwrap().clone();
+    assert!(!head.to_lowercase().contains("authorization"));
+    assert_eq!((&body["stream"], &body["messages"][0]["role"]), (&json!(false), &json!("system")));
+    assert!(body["format"].is_object());
+    // Everything has to fit, or Ollama would drop some of it without saying so.
+    let room = body["options"]["num_ctx"].as_u64().unwrap() as usize;
+    assert!(room >= body["messages"].to_string().len() / 3 && room.is_multiple_of(4_096), "{room}");
+
+    fake.keys.update(&local.id, "Mine", "gemma4:cloud").unwrap();
+    let draft = assistant.start(&open(&repo), &About::Project, "And now?").unwrap();
+    assert_eq!(assistant.send(draft.id).unwrap_err().kind, ErrorKind::NoAccess);
+    assert_eq!(fake.seen.lock().unwrap().last().unwrap().1, Value::Null);
+    fake.keys.remove(&local.id).unwrap();
 }
 
 #[test]
