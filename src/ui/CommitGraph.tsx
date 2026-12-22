@@ -53,7 +53,10 @@ export function layOut(commits: Pick<Commit, "id" | "parents">[]): GraphRow[] {
 export const graphWidth = (rows: GraphRow[]) =>
   Math.min(
     MAX_COLUMNS,
-    Math.max(1, ...rows.flatMap((row) => [row.column, ...row.below.map(([, to]) => to)]).map((c) => c + 1)),
+    Math.max(
+      1,
+      ...rows.flatMap((row) => [row.column, ...row.below.map(([, to]) => to)]).map((c) => c + 1),
+    ),
   ) * COLUMN;
 
 const x = (column: number) => column * COLUMN + COLUMN / 2;
@@ -75,9 +78,9 @@ export function CommitGraph({ row, width }: { row: GraphRow; width: number }) {
     // Taken out of the layout, so that the text alone decides how tall the row is.
     <span aria-hidden style={{ width }} className="relative shrink-0">
       <svg className="absolute inset-0 size-full">
-      {row.above.map((points) => line(points, 0))}
-      {row.below.map((points) => line(points, 50))}
-      <circle cx={x(row.column)} cy="50%" r={4.5} fill={color(row.column)} />
+        {row.above.map((points) => line(points, 0))}
+        {row.below.map((points) => line(points, 50))}
+        <circle cx={x(row.column)} cy="50%" r={4.5} fill={color(row.column)} />
       </svg>
     </span>
   );

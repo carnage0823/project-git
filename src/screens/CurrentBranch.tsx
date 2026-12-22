@@ -1,29 +1,50 @@
-import { CloudDownload, FolderOpen } from "lucide-react";
+import { CloudDownload, CloudUpload, Download, FolderOpen } from "lucide-react";
+import { type FormEvent, useState } from "react";
 import type { Overview } from "../api";
 import { useStore } from "../store";
 import { Button } from "../ui/Button";
-import { ChangeList } from "../ui/ChangeList";
 import { CommitList } from "../ui/CommitList";
+import { Field } from "../ui/Field";
 import { Notice } from "../ui/Notice";
 import { Empty, Section } from "../ui/Section";
+import { ago, count, headName, unfinishedText, uploadText } from "../words";
+import { CommitBox } from "./CommitBox";
 import { ProjectAccount } from "./ProjectAccount";
-import { count, headName, unfinishedText, uploadText } from "../words";
 
 export function CurrentBranch({ project }: { project: Overview }) {
-  const { head, changes, commits, upload, unfinished } = project;
   const { propose, checkOnline, showFolder, busy } = useStore();
+  const { head, changes, commits, upload, unfinished, asides } = project;
   const clashes = changes.filter((change) => change.kind === "conflicted").length;
+  const canUpload =
+    head.kind === "branch" &&
+    (upload.kind === "notLinked" ||
+      upload.kind === "gone" ||
+      (upload.kind === "linked" && upload.ahead > 0 && upload.behind === 0));
 
   return (
     <>
       <p className="text-sm break-all text-muted">{project.folder}</p>
       <h1 className="text-2xl font-semibold tracking-tight break-words">{headName(head)}</h1>
       <p className="mt-1 text-sm text-muted">
-        {changes.length ? `${count(changes.length, "file")} changed` : "No changes since the last commit"}
+        {changes.length
+          ? `${count(changes.length, "file")} changed`
+          : "No changes since the last commit"}
         {head.kind === "branch" && `. ${uploadText(upload)}.`}
       </p>
 
       <div className="mt-4 flex flex-wrap gap-2">
+        {canUpload && (
+          <Button look="primary" onClick={() => propose({ type: "upload" })} disabled={busy}>
+            <CloudUpload aria-hidden className="size-4" />
+            Upload
+          </Button>
+        )}
+        {upload.kind === "linked" && upload.behind > 0 && (
+          <Button look="primary" onClick={() => propose({ type: "getUpdates" })} disabled={busy}>
+            <Download aria-hidden className="size-4" />
+            Get updates
+          </Button>
+        )}
         {upload.kind !== "noRemote" && (
           <Button onClick={checkOnline} disabled={busy}>
             <CloudDownload aria-hidden className="size-4" />
@@ -36,16 +57,33 @@ export function CurrentBranch({ project }: { project: Overview }) {
         </Button>
       </div>
 
-      <ProjectAccount project={project} />
-
       <div className="mt-4 space-y-2 empty:hidden">
         {unfinished && (
-          <Notice tone="caution">
+          <Notice
+            tone="caution"
+            action={
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={() => propose({ type: "cancelUnfinished" })} disabled={busy}>
+                  Cancel it
+                </Button>
+                {unfinished !== "bisect" && (
+                  <Button
+                    look="primary"
+                    onClick={() => propose({ type: "finish" })}
+                    disabled={busy || clashes > 0}
+                  >
+                    Finish
+                  </Button>
+                )}
+              </div>
+            }
+          >
             {unfinishedText[unfinished]}
-            {clashes > 0 && ` ${count(clashes, "file")} changed on both sides and need a decision.`}
+            {clashes > 0 &&
+              ` ${count(clashes, "file")} changed on both sides. Open each one below to decide.`}
           </Notice>
         )}
-        {head.kind === "detached" && (
+        {head.kind === "detached" && !unfinished && (
           <Notice tone="caution">
             An older commit is open, not a branch. Create a branch here before doing new work, so it
             is easy to find again.
@@ -58,36 +96,29 @@ export function CurrentBranch({ project }: { project: Overview }) {
         )}
       </div>
 
-      <Section
-        title="Changes that aren't committed yet"
-        aside={
-          changes.length > 0 &&
-          clashes === 0 && (
-            <Button
-              look="quiet"
-              disabled={busy}
-              onClick={() => propose({ type: "discard", paths: changes.map(({ path }) => path) })}
-            >
-              Discard all
-            </Button>
-          )
-        }
-      >
-        {changes.length ? (
-          <ChangeList
-            folder={project.folder}
-            source={{ kind: "uncommitted" }}
-            changes={changes}
-            action={{
-              name: "Discard this change",
-              run: (path) => propose({ type: "discard", paths: [path] }),
-              hide: (change) => change.kind === "conflicted",
-            }}
-          />
-        ) : (
-          <Empty>Nothing right now. Edits appear here as soon as you or an AI tool makes them.</Empty>
-        )}
-      </Section>
+      <ProjectAccount project={project} />
+      <CommitBox project={project} />
+
+      {asides.length > 0 && (
+        <Section title="Set aside for later">
+          <ul className="divide-y divide-line">
+            {asides.map((aside) => (
+              <li key={aside.id} className="flex items-center gap-3 px-4 py-2 text-sm">
+                <span className="min-w-0 flex-1 break-words">
+                  {aside.name} <span className="text-muted">{ago(aside.time)}</span>
+                </span>
+                <Button
+                  onClick={() => propose({ type: "bringBack", id: aside.id })}
+                  disabled={busy}
+                  aria-label={`Bring back ${aside.name}`}
+                >
+                  Bring back
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       <Section title="Recent commits">
         {commits.length ? (
@@ -100,6 +131,38 @@ export function CurrentBranch({ project }: { project: Overview }) {
           <Empty>Nothing has been committed yet.</Empty>
         )}
       </Section>
+
+      {upload.kind === "noRemote" && <Connect />}
     </>
+  );
+}
+
+function Connect() {
+  const { propose, busy } = useStore();
+  const [address, setAddress] = useState("");
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void propose({ type: "connect", address }, () => setAddress(""));
+  }
+
+  return (
+    <details className="mt-6 text-sm">
+      <summary className="w-fit cursor-pointer rounded text-muted">
+        Connect this project to an online copy
+      </summary>
+      <form onSubmit={submit} className="mt-3 flex flex-wrap items-end gap-3">
+        <Field
+          label="Web address of an empty online project"
+          placeholder="https://github.com/owner/project"
+          className="min-w-64 flex-1"
+          value={address}
+          onChange={(event) => setAddress(event.target.value)}
+        />
+        <Button type="submit" disabled={busy || !address.trim()}>
+          Preview
+        </Button>
+      </form>
+    </details>
   );
 }

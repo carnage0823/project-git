@@ -39,19 +39,21 @@ type State = {
   manageAccounts: (open: boolean) => void;
   view: (branch: string | null) => void;
   show: (tab: Tab) => void;
-  propose: (action: Action) => Promise<void>;
+  /** Asks for a preview. `whenDone` runs if the person approves and it succeeds. */
+  propose: (action: Action, whenDone?: () => void) => Promise<void>;
   undo: (undoId: number) => Promise<void>;
   approve: () => Promise<void>;
   cancel: () => Promise<void>;
 };
 
-export type Tab = "now" | "files" | "history" | "compare" | "safety";
+export type Tab = "now" | "files" | "history" | "compare" | "hidden" | "safety";
 
 const SNAPSHOTS_OFF = "snapshots-off";
 
 export const useStore = create<State>()((set, get) => {
   let syncing = false;
   let syncAgain = false;
+  let afterApproval: (() => void) | undefined;
 
   /** Runs one step at a time, and turns any failure into something the person can read. */
   async function attempt(step: () => Promise<Partial<State>>) {
@@ -177,14 +179,18 @@ export const useStore = create<State>()((set, get) => {
     manageAccounts: (managingAccounts) => set({ managingAccounts }),
     view: (viewing) => set({ viewing, tab: "now" }),
     show: (tab) => set({ tab, viewing: null }),
-    propose: (action) =>
+    propose: (action, whenDone) =>
       attempt(async () => {
         const { project } = get();
-        return project ? { proposal: await api.proposeAction(project.folder, action) } : {};
+        if (!project) return {};
+        const proposal = await api.proposeAction(project.folder, action);
+        afterApproval = whenDone;
+        return { proposal };
       }),
     undo: (undoId) =>
       attempt(async () => {
         const { project } = get();
+        afterApproval = undefined;
         return project ? { proposal: await api.proposeUndo(project.folder, undoId) } : {};
       }),
     approve: () =>
@@ -194,8 +200,11 @@ export const useStore = create<State>()((set, get) => {
         // Used up either way: after a failure the person needs a fresh preview.
         set({ proposal: null });
         try {
-          return { outcome: await api.approveAction(proposal.id) };
+          const outcome = await api.approveAction(proposal.id);
+          afterApproval?.();
+          return { outcome };
         } finally {
+          afterApproval = undefined;
           await get().sync();
         }
       }),

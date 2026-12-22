@@ -95,7 +95,15 @@ function Branches({ title, branches, project, aside }: BranchesProps) {
   );
 }
 
-function Group({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+function Group({
+  title,
+  aside,
+  children,
+}: {
+  title: string;
+  aside?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <section className="mb-5" aria-label={title}>
       <div className="mb-1 flex min-h-8 flex-wrap items-center justify-between pl-2">

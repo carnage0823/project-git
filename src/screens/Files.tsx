@@ -7,6 +7,7 @@ import { ChangeLabel } from "../ui/ChangeList";
 import { CodeView } from "../ui/CodeView";
 import { Notice } from "../ui/Notice";
 import { Empty } from "../ui/Section";
+import { HideFile } from "./Hidden";
 import { useLoad } from "../useLoad";
 import { ago, count, sizeText } from "../words";
 
@@ -49,7 +50,9 @@ export function Files({ project }: { project: Overview }) {
             changes={changes}
             showIgnored={showIgnored}
             selected={file}
-            open={(entry) => (entry.kind === "folder" ? openFolder(entry.path) : setFile(entry.path))}
+            open={(entry) =>
+              entry.kind === "folder" ? openFolder(entry.path) : setFile(entry.path)
+            }
           />
         )}
       </div>
@@ -158,7 +161,13 @@ function Found({ project, text, selected, open }: FoundProps) {
   return (
     <ul className="divide-y divide-line">
       {value.map((path) => (
-        <FileRow key={path} kind="file" name={path} selected={selected === path} open={() => open(path)} />
+        <FileRow
+          key={path}
+          kind="file"
+          name={path}
+          selected={selected === path}
+          open={() => open(path)}
+        />
       ))}
     </ul>
   );
@@ -209,8 +218,8 @@ function Preview({ project, path, close }: PreviewProps) {
   else
     content = (
       <Empty>
-        {value.kind === "tooLarge" ? "This file is too large to preview" : "This isn't a text file"} (
-        {sizeText(value.size)}).
+        {value.kind === "tooLarge" ? "This file is too large to preview" : "This isn't a text file"}{" "}
+        ({sizeText(value.size)}).
       </Empty>
     );
 
@@ -222,6 +231,7 @@ function Preview({ project, path, close }: PreviewProps) {
           <X aria-hidden className="size-4" />
         </Button>
       </div>
+      <HideFile key={path} project={project} path={path} />
       <div className="overflow-hidden rounded-xl border border-line bg-surface">{content}</div>
     </section>
   );

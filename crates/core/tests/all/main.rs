@@ -3,7 +3,9 @@
 mod account;
 mod actions;
 mod diff;
+mod everyday;
 mod files;
+mod ignore;
 mod overview;
 mod repository;
 mod snapshot;

@@ -36,7 +36,9 @@ export function DiffView({ diff }: { diff: FileDiff }) {
           </tbody>
         ))}
       </table>
-      {diff.shortened && <Remark>This change is very long, so only the first part is shown.</Remark>}
+      {diff.shortened && (
+        <Remark>This change is very long, so only the first part is shown.</Remark>
+      )}
     </div>
   );
 }

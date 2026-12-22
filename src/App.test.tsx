@@ -5,6 +5,7 @@ import { beforeEach, expect, test } from "vitest";
 import type { Account, Branch, Overview, Proposal } from "./api";
 import { App } from "./App";
 import { useStore } from "./store";
+import { ruleText } from "./words";
 
 const proposal: Proposal = {
   id: 7,
@@ -39,9 +40,12 @@ const project: Omit<Overview, "readAt"> = {
   unfinished: null,
   shallow: false,
   changes: [{ path: "cart.js", previousPath: null, kind: "edited", tracked: true }],
-  commits: [{ id: "abcdef123", parents: [], author: "Asha", time: 0, message: "Add cart", labels: [] }],
+  commits: [
+    { id: "abcdef123", parents: [], author: "Asha", time: 0, message: "Add cart", labels: [] },
+  ],
   branches: [branch("idea"), branch("main", { openIn: "/work/shop" })],
   workingFolders: [],
+  asides: [],
 };
 
 const work: Account = {
@@ -173,10 +177,17 @@ test("opens a changed file to show its lines", async () => {
   answers.read_diff = () => ({
     kind: "text",
     shortened: false,
-    parts: [{ lines: [{ old: 1, new: null, text: "before()" }, { old: null, new: 1, text: "after()" }] }],
+    parts: [
+      {
+        lines: [
+          { old: 1, new: null, text: "before()" },
+          { old: null, new: 1, text: "after()" },
+        ],
+      },
+    ],
   });
   const user = await openProject();
-  await user.click(screen.getByRole("button", { name: /cart\.js/ }));
+  await user.click(screen.getByRole("button", { name: /^Edited\s*cart\.js/ }));
   expect(await screen.findByRole("row", { name: /Removed before\(\)/ })).toBeVisible();
   expect(screen.getByRole("row", { name: /Added after\(\)/ })).toBeVisible();
 });
@@ -269,6 +280,76 @@ test("offers to start using Git in a plain folder", async () => {
   answers.read_project = () => project;
   await userEvent.click(start);
   await screen.findByRole("heading", { name: "main" });
+});
+
+test("commits the chosen files and clears the message only when done", async () => {
+  let asked: unknown;
+  answers.why_hidden = () => null;
+  answers.read_project = () => ({
+    ...project,
+    changes: [
+      ...project.changes,
+      { path: "b.js", previousPath: null, kind: "new", tracked: false },
+    ],
+  });
+  mockIPC((command, payload) => {
+    calls.push(command);
+    if (command === "propose_action") asked = payload;
+    return answers[command]?.();
+  });
+  const user = await openProject();
+  await user.click(screen.getByLabelText("Include b.js"));
+  const message = screen.getByLabelText("What did you change?");
+  await user.type(message, "Fix cart");
+  await user.click(screen.getByRole("button", { name: "Commit 1 file" }));
+  await screen.findByRole("dialog");
+  expect(asked).toMatchObject({
+    action: { type: "commit", message: "Fix cart", paths: ["cart.js"] },
+  });
+  expect(message).toHaveValue("Fix cart");
+  await user.click(screen.getByRole("button", { name: "Approve" }));
+  await expect.poll(() => message).toHaveValue("");
+});
+
+test("saves a clash only after every place is decided", async () => {
+  answers.read_project = () => ({
+    ...project,
+    unfinished: "merge",
+    changes: [{ path: "cart.js", previousPath: null, kind: "conflicted", tracked: true }],
+  });
+  answers.read_clash = () => ({
+    oursName: "main",
+    theirsName: "idea",
+    ours: "a",
+    theirs: null,
+    current: "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> idea\n",
+    binary: false,
+  });
+  const user = await openProject();
+  expect(screen.getByRole("button", { name: "Finish" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: /^Clash\s*cart\.js/ }));
+  expect(await screen.findByRole("button", { name: "Delete it, as in idea" })).toBeVisible();
+  const save = screen.getByRole("button", { name: "Save this file" });
+  expect(save).toBeDisabled();
+  await user.click(screen.getByLabelText("Both, one after the other"));
+  expect(save).toBeEnabled();
+});
+
+test("describes rules in plain words", () => {
+  expect(
+    ["*.log", "node_modules/", "/dist/", "/a.txt", ".env", "!/a.log", "a*b", "/x\\[1\\]"].map(
+      ruleText,
+    ),
+  ).toEqual([
+    "All files ending in .log",
+    "Every folder called node_modules",
+    "The folder dist",
+    "Only a.txt",
+    "Everything called .env",
+    "Except: Only a.log",
+    "Everything that matches a*b",
+    "Only x[1]",
+  ]);
 });
 
 test("offers to switch to another branch", async () => {

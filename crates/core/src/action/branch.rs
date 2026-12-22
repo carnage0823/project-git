@@ -160,6 +160,47 @@ pub(super) fn plan_switch(repository: &Repository, name: &str) -> Result<Plan> {
     .ready())
 }
 
+pub(super) fn plan_delete(repository: &Repository, name: &str) -> Result<Plan> {
+    check_name(repository, name)?;
+    let commit = repository
+        .resolve_commit(&full_name(name))?
+        .ok_or_else(|| invalid(format!("There is no branch called “{name}” on this computer.")))?;
+    let open_in = open_in(repository, name)?;
+    if !open_in.is_empty() {
+        return Err(invalid(format!(
+            "“{name}” is open in a working folder. Switch that folder to another branch first."
+        ))
+        .with_detail(&open_in));
+    }
+    let except = format!("--exclude={name}");
+    let args =
+        ["rev-list", "--count", &commit, "--not", &except, "--branches", "--remotes", "--tags"];
+    let only_here = repository.ask(&args)?;
+    let mut cautions = Vec::new();
+    if only_here != "0" {
+        cautions.push(format!(
+            "Commits that exist nowhere else: {only_here}. You can undo this under Safety, but Git clears unused commits after some weeks."
+        ));
+    }
+    Ok(Plan {
+        preview: Preview {
+            title: format!("Delete the branch “{name}”"),
+            what_happens: vec![
+                format!("The branch “{name}” is removed from this computer."),
+                "Your files and any online copy stay as they are.".into(),
+            ],
+            cautions,
+            can_undo: true,
+            git_commands: vec![],
+        },
+        done: format!("Deleted the branch “{name}”."),
+        undo: Some(Undo::DeleteBranch { name: name.into(), commit }),
+        steps: vec![Step::git(&["branch", "-D", name])],
+        changes_files: false,
+    }
+    .ready())
+}
+
 /// The working folder that has a branch open, or an empty text.
 fn open_in(repository: &Repository, name: &str) -> Result<String> {
     repository.ask(&["for-each-ref", "--format=%(worktreepath)", &full_name(name)])

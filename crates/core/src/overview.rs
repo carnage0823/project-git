@@ -5,6 +5,7 @@ use std::thread;
 
 use serde::{Deserialize, Serialize};
 
+use crate::clash::Aside;
 use crate::repository::Head;
 use crate::{Error, ErrorKind, Repository, Result};
 
@@ -24,6 +25,8 @@ pub struct Overview {
     pub commits: Vec<Commit>,
     pub branches: Vec<Branch>,
     pub working_folders: Vec<WorkingFolder>,
+    /// Work that was set aside for later, newest first.
+    pub asides: Vec<Aside>,
 }
 
 /// How a branch compares with its online copy, as of the last time Git checked.
@@ -153,6 +156,7 @@ impl Repository {
                 commits: join(commits)?,
                 branches,
                 working_folders: join(working_folders)?,
+                asides: self.asides()?,
             })
         })
     }

@@ -71,8 +71,8 @@ export function Safety({ project }: { project: Overview }) {
       </label>
       <p className="mt-2 text-sm text-muted">
         Copies stay on this computer, inside the project's hidden Git folder, for up to 14 days. The
-        newest 60 are kept. Files that usually hold passwords, such as .env, and files over 50 MB are
-        never copied. A copy is always made before this app changes your files.
+        newest 60 are kept. Files that usually hold passwords, such as .env, and files over 50 MB
+        are never copied. A copy is always made before this app changes your files.
       </p>
     </>
   );

@@ -6,8 +6,10 @@ use std::time::Duration;
 
 use branchboard_core::account::{self, Account, Accounts, Identity};
 use branchboard_core::action::{Action, ActionDesk, Done, Outcome, Proposal, Requester};
+use branchboard_core::clash::Clash;
 use branchboard_core::diff::{CommitDetails, Comparison, DiffSource, FileDiff, HistoryQuery};
 use branchboard_core::files::{Entry, FilePreview};
+use branchboard_core::ignore::{Reason, Rule, Suggestion};
 use branchboard_core::overview::{Commit, FileChange, Overview};
 use branchboard_core::snapshot::{Snapshot, SnapshotKeeper};
 use branchboard_core::{Error, ErrorKind, Git, GitVersion, ProjectWatcher, Repository, Result};
@@ -160,6 +162,26 @@ fn approve_action(desk: State<'_, ActionDesk>, id: u64) -> Result<Outcome> {
 #[tauri::command(async)]
 fn cancel_action(desk: State<'_, ActionDesk>, id: u64) {
     desk.cancel(id);
+}
+
+#[tauri::command(async)]
+fn read_clash(folder: &Path, path: &str) -> Result<Clash> {
+    open(folder)?.read_clash(path)
+}
+
+#[tauri::command(async)]
+fn ignore_rules(folder: &Path) -> Result<Vec<Rule>> {
+    open(folder)?.ignore_rules()
+}
+
+#[tauri::command(async)]
+fn ignore_suggestions(folder: &Path) -> Result<Vec<Suggestion>> {
+    open(folder)?.ignore_suggestions()
+}
+
+#[tauri::command(async)]
+fn why_hidden(folder: &Path, path: &str) -> Result<Option<Reason>> {
+    open(folder)?.why_hidden(path)
 }
 
 type Store<'a> = State<'a, Arc<AccountStore>>;
@@ -319,6 +341,10 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             propose_undo,
             approve_action,
             cancel_action,
+            read_clash,
+            ignore_rules,
+            ignore_suggestions,
+            why_hidden,
             read_identity,
             check_online,
             clone_project,

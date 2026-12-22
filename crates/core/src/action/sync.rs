@@ -1,0 +1,328 @@
+//! Exchanging work with the online copy and between branches.
+
+use super::commit::{needs_identity, still_there};
+use super::{Plan, Preview, Step, Undo, invalid, listed, owned};
+use crate::account::{Accounts, SETTING};
+use crate::diff::Combining;
+use crate::overview::{Unfinished, Upload};
+use crate::{Head, Repository, Result};
+
+pub(super) fn plan_upload(repository: &Repository, accounts: &dyn Accounts) -> Result<Plan> {
+    let Head::Branch { name } = repository.head()? else {
+        return Err(invalid("Only a branch with commits can be uploaded."));
+    };
+    let branch = current(repository, &name)?;
+    let (remote, target, link, ahead) = match branch {
+        Upload::NoRemote => {
+            return Err(invalid("This project isn't connected to an online copy yet."));
+        }
+        Upload::Linked { behind, .. } if behind > 0 => {
+            return Err(invalid(
+                "The online copy has newer commits. Get updates first, then upload.",
+            ));
+        }
+        Upload::Linked { ahead: 0, .. } => {
+            return Err(invalid("Everything here is already uploaded."));
+        }
+        Upload::Linked { ahead, .. } => {
+            let format = "--format=%(upstream:remotename)%00%(upstream:remoteref)";
+            let text = repository.ask(&["for-each-ref", format, &format!("refs/heads/{name}")])?;
+            let (remote, target) = text
+                .split_once('\0')
+                .ok_or_else(|| invalid("The online branch could not be found."))?;
+            (remote.to_owned(), target.to_owned(), false, Some(ahead))
+        }
+        Upload::NotLinked | Upload::Gone { .. } => {
+            let remote = repository
+                .remote()?
+                .ok_or_else(|| invalid("This project isn't connected to an online copy yet."))?;
+            (remote, format!("refs/heads/{name}"), true, None)
+        }
+    };
+    if remote == "." {
+        return Err(invalid(
+            "This branch is linked to another branch on this computer, not to an online copy.",
+        ));
+    }
+
+    let hidden = format!("--remotes={remote}");
+    let range = ["HEAD", "--not", &hidden];
+    let count = match ahead {
+        Some(ahead) => ahead.to_string(),
+        None => repository.ask(&[&["rev-list", "--count"], &range[..]].concat())?,
+    };
+    let address = repository.setting(&format!("remote.{remote}.url"))?.unwrap_or_default();
+    let address = crate::error::redact_credentials(&address);
+    let shown = target.trim_start_matches("refs/heads/");
+    let mut what_happens = vec![
+        format!("{} will be uploaded to “{shown}” at {address}.", commits(&count)),
+        who(repository, accounts)?,
+    ];
+    if link {
+        what_happens.push(format!("“{name}” will be linked to its online copy from now on."));
+    }
+    let uncommitted = repository.changes()?.len();
+    if uncommitted > 0 {
+        what_happens.push("Changes that aren't committed yet are not uploaded.".into());
+    }
+    let mut cautions = repository.worries_about_commits(&range)?;
+    cautions.push(
+        "Others may get a copy as soon as this is uploaded, so it can't be undone from here."
+            .into(),
+    );
+
+    let route = format!("refs/heads/{name}:{target}");
+    let mut arguments = vec!["push", "--quiet"];
+    if link {
+        arguments.push("--set-upstream");
+    }
+    arguments.extend(["--", &remote, &route]);
+    Ok(Plan {
+        preview: Preview {
+            title: format!("Upload “{name}”"),
+            what_happens,
+            cautions,
+            can_undo: false,
+            git_commands: vec![],
+        },
+        done: format!("Uploaded “{name}”."),
+        undo: None,
+        steps: vec![Step::Online(owned(&arguments))],
+        changes_files: false,
+    }
+    .ready())
+}
+
+fn who(repository: &Repository, accounts: &dyn Accounts) -> Result<String> {
+    Ok(match repository.setting(SETTING)? {
+        Some(id) => {
+            let account = accounts.find(&id).ok_or_else(|| {
+                invalid(
+                    "The account chosen for this project is signed out. Choose another one first.",
+                )
+            })?;
+            format!("Your “{}” account ({}) will be used.", account.label, account.login)
+        }
+        None => "Whatever login this computer has saved will be used.".into(),
+    })
+}
+
+/// Brings in what is new on the linked online branch, as of the last check.
+pub(super) fn plan_get_updates(repository: &Repository) -> Result<Plan> {
+    let Head::Branch { name } = repository.head()? else {
+        return Err(invalid("Only a branch can get updates."));
+    };
+    match current(repository, &name)? {
+        Upload::Linked { behind: 0, .. } => Err(invalid(
+            "Nothing new was found at the last check. Check for updates to look again.",
+        )),
+        Upload::Linked { upstream, .. } => {
+            plan_merge(repository, &format!("refs/remotes/{upstream}"), &upstream, &name, true)
+        }
+        _ => Err(invalid("This branch isn't linked to an online copy.")),
+    }
+}
+
+/// Brings another branch's work into the open one.
+pub(super) fn plan_combine(repository: &Repository, other: &str) -> Result<Plan> {
+    let Head::Branch { name } = repository.head()? else {
+        return Err(invalid("Open the branch that should receive the work first."));
+    };
+    let found = repository
+        .branches()?
+        .into_iter()
+        .find(|branch| branch.full_name == other)
+        .ok_or_else(|| invalid("That branch no longer exists."))?;
+    plan_merge(repository, other, &found.name, &name, false)
+}
+
+fn plan_merge(
+    repository: &Repository,
+    other: &str,
+    shown: &str,
+    name: &str,
+    updating: bool,
+) -> Result<Plan> {
+    if repository.unfinished()?.is_some() {
+        return Err(invalid(
+            "Something is half finished in this project. Finish or cancel it first.",
+        ));
+    }
+    clean(repository)?;
+    let ours = repository.commit("HEAD")?;
+    let theirs = repository.commit(other)?;
+    let base = repository.git.run(&repository.folder, &["merge-base", &ours, &theirs])?;
+    if !base.status.success() {
+        return Err(invalid(
+            "These branches have no history in common, so they can't be combined.",
+        ));
+    }
+    let base = base.stdout.trim_end();
+    if base == theirs {
+        return Err(invalid(format!("Everything on “{shown}” is already on “{name}”.")));
+    }
+    let count = repository.ask(&["rev-list", "--count", &format!("{ours}..{theirs}")])?;
+    let mut what_happens =
+        vec![format!("{} from “{shown}” will be added to “{name}”.", commits(&count))];
+    let mut cautions = Vec::new();
+    let step = if base == ours {
+        what_happens.push("Your files will change to include them.".into());
+        Step::git(&["merge", "--ff-only", "--quiet", "--no-overwrite-ignore", &theirs])
+    } else {
+        needs_identity(repository)?;
+        match repository.try_combining(&ours, &theirs)? {
+            Combining::Clean => {
+                what_happens
+                    .push("Your files will change to include them. There are no clashes.".into());
+            }
+            Combining::Clashes { files } => {
+                what_happens.push(
+                    "Your files will change to include them, except where both sides clash.".into(),
+                );
+                cautions.push(format!(
+                    "Both changed the same place in {}. You will choose what to keep, and can cancel at any time.",
+                    listed(&files)
+                ));
+            }
+            Combining::Unknown => {
+                cautions.push("Git couldn't tell beforehand whether there will be clashes.".into());
+            }
+        }
+        let message = format!("Combine {shown} into {name}");
+        let options = ["merge", "--no-edit", "--quiet", "--no-overwrite-ignore"];
+        Step::MayClash(owned(&[&options[..], &["-m", &message, &theirs]].concat()))
+    };
+    Ok(Plan {
+        preview: Preview {
+            title: if updating {
+                format!("Get updates for “{name}”")
+            } else {
+                format!("Combine “{shown}” into “{name}”")
+            },
+            what_happens,
+            cautions,
+            can_undo: true,
+            git_commands: vec![],
+        },
+        done: if updating {
+            format!("“{name}” is up to date.")
+        } else {
+            format!("Combined “{shown}” into “{name}”.")
+        },
+        undo: Some(Undo::Combine { before: ours, after: String::new() }),
+        steps: vec![step],
+        changes_files: true,
+    }
+    .ready())
+}
+
+pub(super) fn plan_undo_combine(
+    repository: &Repository,
+    before: &str,
+    after: &str,
+) -> Result<Plan> {
+    still_there(repository, after)?;
+    clean(repository)?;
+    Ok(Plan {
+        preview: Preview {
+            title: "Undo combining".into(),
+            what_happens: vec![
+                "This branch and your files go back to how they were before.".into(),
+                "The other branch stays as it is.".into(),
+            ],
+            cautions: vec![],
+            can_undo: false,
+            git_commands: vec![],
+        },
+        done: "Went back to before combining.".into(),
+        undo: None,
+        // Unlike `--hard`, this stops if it would overwrite uncommitted work.
+        steps: vec![Step::git(&["reset", "--keep", "--quiet", before])],
+        changes_files: true,
+    }
+    .ready())
+}
+
+pub(super) fn plan_finish(repository: &Repository) -> Result<Plan> {
+    let unfinished =
+        repository.unfinished()?.ok_or_else(|| invalid("There is nothing left to finish."))?;
+    if repository
+        .changes()?
+        .iter()
+        .any(|change| change.kind == crate::overview::ChangeKind::Conflicted)
+    {
+        return Err(invalid("Decide what to keep in every file that clashes first."));
+    }
+    // There is no editor here, so accept the message that Git has prepared.
+    let quiet = ["-c", "core.editor=true"];
+    let command: &[&str] = match unfinished {
+        Unfinished::Merge => &["commit", "--no-edit", "--quiet"],
+        Unfinished::Rebase => &["rebase", "--continue"],
+        Unfinished::CherryPick => &["cherry-pick", "--continue"],
+        Unfinished::Revert => &["revert", "--continue"],
+        Unfinished::Bisect => return Err(invalid("A search can only be stopped, not finished.")),
+    };
+    needs_identity(repository)?;
+    let before = repository.commit("HEAD")?;
+    Ok(Plan {
+        preview: Preview {
+            title: "Finish what was started".into(),
+            what_happens: vec!["Your decisions are saved in the project's history.".into()],
+            cautions: vec![],
+            can_undo: unfinished == Unfinished::Merge,
+            git_commands: vec![],
+        },
+        done: "Finished.".into(),
+        undo: (unfinished == Unfinished::Merge)
+            .then(|| Undo::Combine { before, after: String::new() }),
+        steps: vec![Step::MayClash(owned(&[&quiet[..], command].concat()))],
+        changes_files: true,
+    }
+    .ready())
+}
+
+pub(super) fn plan_cancel_unfinished(repository: &Repository) -> Result<Plan> {
+    let command: &[&str] =
+        match repository.unfinished()?.ok_or_else(|| invalid("There is nothing to cancel."))? {
+            Unfinished::Merge => &["merge", "--abort"],
+            Unfinished::Rebase => &["rebase", "--abort"],
+            Unfinished::CherryPick => &["cherry-pick", "--abort"],
+            Unfinished::Revert => &["revert", "--abort"],
+            Unfinished::Bisect => &["bisect", "reset"],
+        };
+    Ok(Plan {
+        preview: Preview {
+            title: "Cancel what was started".into(),
+            what_happens: vec!["The project goes back to how it was before you started.".into()],
+            cautions: vec![
+                "Decisions you already made about clashes are dropped. A copy is kept under Safety.".into(),
+            ],
+            can_undo: false,
+            git_commands: vec![],
+        },
+        done: "Cancelled. The project is back to how it was.".into(),
+        undo: None,
+        steps: vec![Step::git(command)],
+        changes_files: true,
+    }
+    .ready())
+}
+
+pub(super) fn clean(repository: &Repository) -> Result<()> {
+    if repository.changes()?.iter().any(|change| change.tracked) {
+        return Err(invalid(
+            "You have changes that aren't committed yet. Commit them or set them aside first, so nothing gets mixed up.",
+        ));
+    }
+    Ok(())
+}
+
+fn current(repository: &Repository, name: &str) -> Result<Upload> {
+    let branches = repository.branches()?;
+    let found = branches.into_iter().find(|branch| !branch.online && branch.name == name);
+    found.and_then(|branch| branch.upload).ok_or_else(|| invalid("That branch no longer exists."))
+}
+
+fn commits(count: &str) -> String {
+    if count == "1" { "1 commit".into() } else { format!("{count} commits") }
+}

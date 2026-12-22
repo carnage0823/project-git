@@ -20,6 +20,19 @@ export function sizeText(bytes: number): string {
   return `${size.toFixed(size < 10 ? 1 : 0)} ${units[unit]}`;
 }
 
+/** A line of a `.gitignore` file in plain words. */
+export function ruleText(rule: string): string {
+  if (rule.startsWith("!")) return `Except: ${ruleText(rule.slice(1))}`;
+  const plain = rule.replace(/\\(.)/g, "$1").trimEnd();
+  if (/[*?[]/.test(rule.replace(/^\*\./, "").replace(/\\./g, "")))
+    return `Everything that matches ${plain}`;
+  if (rule.startsWith("*.")) return `All files ending in ${plain.slice(1)}`;
+  const name = plain.replace(/^\/|\/$/g, "");
+  const oneplace = plain.replace(/\/$/, "").includes("/");
+  if (plain.endsWith("/")) return oneplace ? `The folder ${name}` : `Every folder called ${name}`;
+  return oneplace ? `Only ${name}` : `Everything called ${name}`;
+}
+
 /** `refs/heads/main` as `main`. */
 export const refName = (fullName: string) => fullName.replace(/^refs\/(heads|remotes|tags)\//, "");
 

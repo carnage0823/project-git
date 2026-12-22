@@ -12,8 +12,21 @@ import { Button } from "./ui/Button";
 import { Notice } from "./ui/Notice";
 
 export function App() {
-  const { project, outcome, error, stale, busy, checkGit, refresh, sync, loadAccounts, managingAccounts, manageAccounts, closeProject, undo } =
-    useStore();
+  const {
+    project,
+    outcome,
+    error,
+    stale,
+    busy,
+    checkGit,
+    refresh,
+    sync,
+    loadAccounts,
+    managingAccounts,
+    manageAccounts,
+    closeProject,
+    undo,
+  } = useStore();
   const { theme, toggle } = useTheme();
   const undoId = outcome?.undoId ?? null;
 

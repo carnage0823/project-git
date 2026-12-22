@@ -5,13 +5,17 @@
 
 pub mod account;
 pub mod action;
+pub mod check;
+pub mod clash;
 pub mod diff;
 mod error;
 pub mod files;
 mod git;
+pub mod ignore;
 pub mod overview;
 mod repository;
 pub mod snapshot;
+mod text_file;
 mod watch;
 
 pub use error::{Error, ErrorKind, Result};

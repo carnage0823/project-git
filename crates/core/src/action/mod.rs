@@ -9,10 +9,15 @@
 //! Only the desktop shell may call `approve`, in response to a click. The assistant and
 //! outside agents must never be given it.
 
+mod aside;
 mod branch;
+mod clash;
+mod commit;
 mod files;
+mod hide;
 mod log;
 mod settings;
+mod sync;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -20,9 +25,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
-use crate::account::{Accounts, NoAccounts};
+use crate::account::{Accounts, NoAccounts, SETTING, online};
 use crate::git::Extra;
+use crate::ignore::{Hide, HideFor};
+use crate::overview::ChangeKind;
+use crate::text_file::TextFile;
 use crate::{Error, ErrorKind, Repository, Result};
+pub use clash::Keep;
 pub use log::Done;
 use log::Log;
 
@@ -62,6 +71,44 @@ pub enum Action {
     },
     Connect {
         address: String,
+    },
+    Commit {
+        message: String,
+        paths: Vec<String>,
+    },
+    /// Sends the open branch to the online copy.
+    Upload,
+    GetUpdates,
+    /// Brings another branch, by its full name, into the open one.
+    Combine {
+        branch: String,
+    },
+    /// Completes a merge or the like after every clash is decided.
+    Finish,
+    CancelUnfinished,
+    ResolveClash {
+        path: String,
+        keep: Keep,
+    },
+    SetAside {
+        name: String,
+    },
+    BringBack {
+        id: String,
+    },
+    DeleteBranch {
+        name: String,
+    },
+    Hide {
+        what: Vec<Hide>,
+        who: HideFor,
+        stop_tracking: bool,
+    },
+    RemoveHideRule {
+        /// Absent for the rules that are only for this copy.
+        file: Option<String>,
+        line: usize,
+        text: String,
     },
 }
 
@@ -130,6 +177,31 @@ enum Undo {
     Connect {
         address: String,
     },
+    /// `after` is filled in once the action is done, here and below.
+    Commit {
+        before: Option<String>,
+        after: String,
+    },
+    Combine {
+        before: String,
+        after: String,
+    },
+    SetAside {
+        id: String,
+    },
+    Resolve {
+        path: String,
+    },
+    DeleteBranch {
+        name: String,
+        commit: String,
+    },
+    Text {
+        file: TextFile,
+        before: Option<String>,
+        after: Option<String>,
+        untracked: Vec<String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -137,6 +209,15 @@ enum Step {
     Git {
         arguments: Vec<String>,
         input: Option<String>,
+    },
+    /// A Git command that may stop with clashes, which is not a failure.
+    MayClash(Vec<String>),
+    /// A Git command that talks to the online copy as the project's account.
+    Online(Vec<String>),
+    /// Replace a text file, or delete it if there is no text.
+    Write {
+        file: TextFile,
+        text: Option<String>,
     },
     /// Delete files in the working folder.
     Delete(Vec<String>),
@@ -166,17 +247,46 @@ impl Step {
                     input.trim_end_matches('\0').replace('\0', "\n  ")
                 )
             }
+            Self::MayClash(arguments) | Self::Online(arguments) => {
+                format!("git {}", arguments.join(" "))
+            }
+            Self::Write { file, text } => {
+                let name = match file {
+                    TextFile::Project(path) => path,
+                    TextFile::PrivateIgnore => ".git/info/exclude",
+                };
+                match text {
+                    Some(text) => format!("write {name}\n{text}"),
+                    None => format!("delete {name}"),
+                }
+            }
             Self::Delete(paths) => format!("delete\n  {}", paths.join("\n  ")),
         }
     }
 
-    fn run(&self, repository: &Repository) -> Result<()> {
+    fn run(&self, repository: &Repository, accounts: &dyn Accounts) -> Result<()> {
         match self {
             Self::Git { arguments, input } => {
                 let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
                 let extra = Extra { input: input.as_deref(), ..Extra::default() };
                 repository.git.change_with(&repository.folder, &arguments, &extra)?;
             }
+            Self::MayClash(arguments) => {
+                let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+                let result = repository.git.change(&repository.folder, &arguments);
+                if result.is_err() && clashes(repository)? == 0 {
+                    result?;
+                }
+            }
+            Self::Online(arguments) => {
+                let access = match repository.setting(SETTING)? {
+                    Some(id) => Some(accounts.access(&id)?),
+                    None => None,
+                };
+                let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+                online(&repository.git, &repository.folder, &arguments, access.as_ref())?;
+            }
+            Self::Write { file, text } => repository.write_text(file, text.as_deref())?,
             Self::Delete(paths) => {
                 for path in paths {
                     repository.delete_inside(path)?;
@@ -312,15 +422,24 @@ impl ActionDesk {
             None
         };
         for step in &plan.steps {
-            step.run(&repository)?;
+            step.run(&repository, &*self.accounts)?;
         }
+
+        let (message, undo) = match clashes(&repository)? {
+            0 => (plan.done, plan.undo.map(|undo| undo.complete(&repository)).transpose()?),
+            // Cancelling is offered instead of undoing until this is finished.
+            _ if plan.steps.iter().any(|step| matches!(step, Step::MayClash(_))) => {
+                ("Some files changed on both sides and need your decision.".into(), None)
+            }
+            _ => (plan.done, plan.undo),
+        };
 
         let mut state = lock(&self.state);
         if let Operation::Undo(entry) = &operation {
             state.log.mark_undone(entry.id);
         }
-        let undo_id = state.log.add(&repository.folder, &plan.done, snapshot, plan.undo);
-        Ok(Outcome { message: plan.done, undo_id })
+        let undo_id = state.log.add(&repository.folder, &message, snapshot, undo);
+        Ok(Outcome { message, undo_id })
     }
 
     fn submit(
@@ -357,6 +476,24 @@ impl ActionDesk {
                     settings::plan_set_identity(repository, name, email)
                 }
                 Action::Connect { address } => settings::plan_connect(repository, address),
+                Action::Commit { message, paths } => {
+                    commit::plan_commit(repository, message, paths)
+                }
+                Action::Upload => sync::plan_upload(repository, &*self.accounts),
+                Action::GetUpdates => sync::plan_get_updates(repository),
+                Action::Combine { branch } => sync::plan_combine(repository, branch),
+                Action::Finish => sync::plan_finish(repository),
+                Action::CancelUnfinished => sync::plan_cancel_unfinished(repository),
+                Action::ResolveClash { path, keep } => clash::plan_resolve(repository, path, keep),
+                Action::SetAside { name } => aside::plan_set_aside(repository, name),
+                Action::BringBack { id } => aside::plan_bring_back(repository, id),
+                Action::DeleteBranch { name } => branch::plan_delete(repository, name),
+                Action::Hide { what, who, stop_tracking } => {
+                    hide::plan_hide(repository, what, *who, *stop_tracking)
+                }
+                Action::RemoveHideRule { file, line, text } => {
+                    hide::plan_remove_rule(repository, file.as_deref(), *line, text)
+                }
             },
             Operation::Undo(entry) => match &entry.undo {
                 Some(Undo::CreateBranch { name, commit }) => {
@@ -368,10 +505,50 @@ impl ActionDesk {
                 }
                 Some(Undo::Settings { before }) => settings::plan_undo(repository, before),
                 Some(Undo::Connect { address }) => settings::plan_disconnect(repository, address),
+                Some(Undo::Commit { before, after }) => {
+                    commit::plan_undo_commit(repository, before.as_deref(), after)
+                }
+                Some(Undo::Combine { before, after }) => {
+                    sync::plan_undo_combine(repository, before, after)
+                }
+                Some(Undo::SetAside { id }) => aside::plan_bring_back(repository, id),
+                Some(Undo::Resolve { path }) => clash::plan_undo_resolve(repository, path),
+                Some(Undo::DeleteBranch { name, commit }) => {
+                    branch::plan_create(repository, name, Some(commit))
+                }
+                Some(Undo::Text { file, before, after, untracked }) => hide::plan_undo_text(
+                    repository,
+                    file,
+                    before.as_deref(),
+                    after.as_deref(),
+                    untracked,
+                ),
                 None => Err(invalid("This can't be undone.")),
             },
         }
     }
+}
+
+impl Undo {
+    /// Adds what is only known after the action.
+    fn complete(self, repository: &Repository) -> Result<Self> {
+        Ok(match self {
+            Self::Commit { before, .. } => {
+                Self::Commit { before, after: repository.commit("HEAD")? }
+            }
+            Self::Combine { before, .. } => {
+                Self::Combine { before, after: repository.commit("HEAD")? }
+            }
+            Self::SetAside { .. } => Self::SetAside { id: repository.commit("refs/stash")? },
+            other => other,
+        })
+    }
+}
+
+/// How many files are waiting for a decision.
+fn clashes(repository: &Repository) -> Result<usize> {
+    let changes = repository.changes()?;
+    Ok(changes.iter().filter(|change| change.kind == ChangeKind::Conflicted).count())
 }
 
 fn owned(list: &[&str]) -> Vec<String> {

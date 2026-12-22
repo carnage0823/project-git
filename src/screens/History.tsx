@@ -60,7 +60,9 @@ export function History({ project }: { project: Overview }) {
           {!value ? (
             <Empty>Loading…</Empty>
           ) : value.length === 0 ? (
-            <Empty>{search ? "No commit message contains that." : "Nothing has been committed yet."}</Empty>
+            <Empty>
+              {search ? "No commit message contains that." : "Nothing has been committed yet."}
+            </Empty>
           ) : (
             // Search results skip commits, so lines between them would mislead.
             <CommitList folder={project.folder} commits={value} graph={!search} />

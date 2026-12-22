@@ -14,6 +14,7 @@ import { useStore } from "../store";
 import { useLoad } from "../useLoad";
 import { changeText, count } from "../words";
 import { Button } from "./Button";
+import { ClashEditor } from "./ClashEditor";
 import { DiffView } from "./DiffView";
 import { Notice } from "./Notice";
 import { Empty } from "./Section";
@@ -44,10 +45,12 @@ type Props = {
   changes: FileChange[];
   /** What can be done with one file, shown when it is open. */
   action?: { name: string; run: (path: string) => void; hide?: (change: FileChange) => boolean };
+  /** Adds a checkbox to each file. */
+  select?: { left: ReadonlySet<string>; toggle: (path: string) => void };
 };
 
 /** Changed files. Each one opens to show its changed lines. */
-export function ChangeList({ folder, source, changes, action }: Props) {
+export function ChangeList({ folder, source, changes, action, select }: Props) {
   const [limit, setLimit] = useState(PAGE);
   return (
     <>
@@ -59,6 +62,7 @@ export function ChangeList({ folder, source, changes, action }: Props) {
             source={source}
             change={change}
             action={action}
+            select={select}
           />
         ))}
       </ul>
@@ -73,29 +77,42 @@ export function ChangeList({ folder, source, changes, action }: Props) {
 
 type RowProps = Omit<Props, "changes"> & { change: FileChange };
 
-function ChangeRow({ folder, source, change, action }: RowProps) {
+function ChangeRow({ folder, source, change, action, select }: RowProps) {
   const busy = useStore((state) => state.busy);
   const [open, setOpen] = useState(false);
   return (
     <li>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm hover:bg-sunken"
-      >
-        <ChevronRight
-          aria-hidden
-          className={`size-4 shrink-0 text-muted transition-transform ${open ? "rotate-90" : ""}`}
-        />
-        <span className="flex w-20 shrink-0">
-          <ChangeLabel kind={change.kind} />
-        </span>
-        <span className="min-w-0 break-all">
-          {change.path}
-          {change.previousPath && <span className="text-muted"> (was {change.previousPath})</span>}
-        </span>
-      </button>
+      <div className="flex items-center hover:bg-sunken">
+        {select && (
+          <input
+            type="checkbox"
+            aria-label={`Include ${change.path}`}
+            checked={!select.left.has(change.path)}
+            onChange={() => select.toggle(change.path)}
+            className="ml-4 shrink-0"
+          />
+        )}
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm"
+        >
+          <ChevronRight
+            aria-hidden
+            className={`size-4 shrink-0 text-muted transition-transform ${open ? "rotate-90" : ""}`}
+          />
+          <span className="flex w-20 shrink-0">
+            <ChangeLabel kind={change.kind} />
+          </span>
+          <span className="min-w-0 break-all">
+            {change.path}
+            {change.previousPath && (
+              <span className="text-muted"> (was {change.previousPath})</span>
+            )}
+          </span>
+        </button>
+      </div>
       {open && (
         <>
           {action && !action.hide?.(change) && (
@@ -105,14 +122,18 @@ function ChangeRow({ folder, source, change, action }: RowProps) {
               </Button>
             </div>
           )}
-          <ChangeDiff folder={folder} source={source} change={change} />
+          {change.kind === "conflicted" ? (
+            <ClashEditor folder={folder} path={change.path} />
+          ) : (
+            <ChangeDiff folder={folder} source={source} change={change} />
+          )}
         </>
       )}
     </li>
   );
 }
 
-function ChangeDiff({ folder, source, change }: Omit<RowProps, "action">) {
+function ChangeDiff({ folder, source, change }: Omit<RowProps, "action" | "select">) {
   // Uncommitted changes can differ every time the project is read again.
   const project = useStore((state) => state.project);
   const version = source.kind === "uncommitted" ? (project?.readAt ?? 0) : 0;

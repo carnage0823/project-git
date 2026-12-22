@@ -12,7 +12,10 @@ account, and is free and open source. The name is provisional.
 - Live updates while you or an AI tool works
 - Browsing and previewing files, and seeing every changed line
 - History with a branch graph, and comparing two branches, including where they would clash
-- Creating and switching branches: preview, approve, undo
+- Committing chosen files, uploading, getting updates, and combining, switching or deleting branches
+- Deciding clashes one place at a time, and setting work aside for later
+- Hiding files from Git in plain words, and seeing why a file is hidden
+- A warning before passwords, keys or huge files are committed or uploaded
 - Discarding changes, with safety copies of uncommitted work and a list of what can be undone
 - Several GitHub accounts at once, each project remembering its own
 - Downloading an online project, and starting to use Git in a plain folder

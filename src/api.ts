@@ -53,6 +53,8 @@ export type WorkingFolder = {
   changedFiles: number | null;
 };
 
+export type Aside = { id: string; time: number; name: string };
+
 export type Overview = {
   name: string;
   folder: string;
@@ -64,6 +66,7 @@ export type Overview = {
   commits: Commit[];
   branches: Branch[];
   workingFolders: WorkingFolder[];
+  asides: Aside[];
   /** Rises each time the project is read. Added here, not by Rust. */
   readAt: number;
 };
@@ -91,8 +94,7 @@ export type DiffSource =
 export type DiffLine = { old: number | null; new: number | null; text: string };
 
 export type FileDiff =
-  | { kind: "text"; parts: { lines: DiffLine[] }[]; shortened: boolean }
-  | { kind: "binary" };
+  { kind: "text"; parts: { lines: DiffLine[] }[]; shortened: boolean } | { kind: "binary" };
 
 export type Side = { commit: string; commits: Commit[]; changes: FileChange[] };
 
@@ -114,7 +116,45 @@ export type Action =
   | { type: "restoreSnapshot"; id: string; paths?: string[] }
   | { type: "useAccount"; id: string | null }
   | { type: "setIdentity"; name: string; email: string }
-  | { type: "connect"; address: string };
+  | { type: "connect"; address: string }
+  | { type: "commit"; message: string; paths: string[] }
+  | { type: "upload" }
+  | { type: "getUpdates" }
+  | { type: "combine"; branch: string }
+  | { type: "finish" }
+  | { type: "cancelUnfinished" }
+  | { type: "resolveClash"; path: string; keep: Keep }
+  | { type: "setAside"; name: string }
+  | { type: "bringBack"; id: string }
+  | { type: "deleteBranch"; name: string }
+  | { type: "hide"; what: Hide[]; who: HideFor; stopTracking: boolean }
+  | { type: "removeHideRule"; file: string | null; line: number; text: string };
+
+export type Keep = { kind: "ours" } | { kind: "theirs" } | { kind: "text"; text: string };
+
+export type Clash = {
+  oursName: string;
+  theirsName: string;
+  ours: string | null;
+  theirs: string | null;
+  current: string | null;
+  binary: boolean;
+};
+
+export type Hide =
+  | { kind: "file"; path: string }
+  | { kind: "folder"; path: string }
+  | { kind: "ending"; ending: string }
+  | { kind: "suggested"; rule: string }
+  | { kind: "except"; path: string };
+
+export type HideFor = "everyone" | "me";
+
+export type Rule = { file: string | null; line: number; text: string; hides: number };
+
+export type Reason = { rule: string; file: string; line: number };
+
+export type Suggestion = { rule: string; reason: string };
 
 export type Account = {
   id: string;
@@ -157,7 +197,8 @@ export type Preview = {
   gitCommands: string[];
 };
 
-export type Requester = { kind: "person" } | { kind: "assistant" } | { kind: "agent"; name: string };
+export type Requester =
+  { kind: "person" } | { kind: "assistant" } | { kind: "agent"; name: string };
 
 export type Proposal = { id: number; folder: string; requester: Requester; preview: Preview };
 
@@ -203,6 +244,14 @@ export const proposeUndo = (folder: string, undoId: number) =>
   invoke<Proposal>("propose_undo", { folder, undoId });
 export const approveAction = (id: number) => invoke<Outcome>("approve_action", { id });
 export const cancelAction = (id: number) => invoke<void>("cancel_action", { id });
+
+export const readClash = (folder: string, path: string) =>
+  invoke<Clash>("read_clash", { folder, path });
+export const ignoreRules = (folder: string) => invoke<Rule[]>("ignore_rules", { folder });
+export const ignoreSuggestions = (folder: string) =>
+  invoke<Suggestion[]>("ignore_suggestions", { folder });
+export const whyHidden = (folder: string, path: string) =>
+  invoke<Reason | null>("why_hidden", { folder, path });
 
 export const readIdentity = (folder: string) => invoke<Identity>("read_identity", { folder });
 export const checkOnline = (folder: string) => invoke<void>("check_online", { folder });

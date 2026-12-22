@@ -13,9 +13,10 @@ export function BranchView({ branch, project }: { branch: Branch; project: Overv
   const { busy, propose, openProject } = useStore();
   const { commit, openIn } = branch;
   const { folder } = project;
-  const { value: commits, error } = useLoad(`${folder}
-${commit}`, () =>
-    api.readCommits(folder, commit),
+  const { value: commits, error } = useLoad(
+    `${folder}
+${commit}`,
+    () => api.readCommits(folder, commit),
   );
 
   return (
@@ -26,9 +27,9 @@ ${commit}`, () =>
       <h1 className="text-2xl font-semibold tracking-tight break-words">{branch.name}</h1>
       {branch.upload && <p className="mt-1 text-sm text-muted">{uploadText(branch.upload)}.</p>}
 
-      {!branch.online && (
-        <div className="mt-4">
-          {openIn ? (
+      <div className="mt-4 flex flex-wrap gap-2">
+        {!branch.online &&
+          (openIn ? (
             <Button onClick={() => openProject(openIn)} disabled={busy}>
               Go to its working folder
             </Button>
@@ -40,9 +41,25 @@ ${commit}`, () =>
             >
               Switch to this branch
             </Button>
-          )}
-        </div>
-      )}
+          ))}
+        {project.head.kind === "branch" && (
+          <Button
+            onClick={() => propose({ type: "combine", branch: branch.fullName })}
+            disabled={busy}
+          >
+            Combine into {project.head.name}
+          </Button>
+        )}
+        {!branch.online && !openIn && (
+          <Button
+            look="quiet"
+            onClick={() => propose({ type: "deleteBranch", name: branch.name })}
+            disabled={busy}
+          >
+            Delete
+          </Button>
+        )}
+      </div>
 
       <Section title="Recent commits">
         {error ? (
