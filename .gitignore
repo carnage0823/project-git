@@ -24,3 +24,13 @@ dist-ssr
 *.sw?
 
 /target
+
+# Secrets and personal settings
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.key
+.claude/settings.local.json
+CLAUDE.local.md

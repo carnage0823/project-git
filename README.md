@@ -18,7 +18,7 @@ account, and is free and open source. The name is provisional.
 - A warning before passwords, keys or huge files are committed or uploaded
 - Discarding changes, with safety copies of uncommitted work and a list of what can be undone
 - Several GitHub accounts at once, each project remembering its own
-- Downloading an online project, and starting to use Git in a plain folder
+- Putting a project on GitHub, downloading an online project, and starting to use Git in a plain folder
 - Your own labels for working folders, such as Claude, Codex or Human
 - A practice project to try everything on
 - An optional AI assistant with your own Anthropic, OpenAI or Gemini key. You see what is sent, and it can only suggest

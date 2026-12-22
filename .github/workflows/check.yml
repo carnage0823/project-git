@@ -1,8 +1,8 @@
 name: Check
 
+# Not on every upload: a private project has few free minutes, and macOS uses them up fastest.
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
   pull_request:
 
 permissions:
