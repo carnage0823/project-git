@@ -20,7 +20,10 @@ that sign-in: it only passes on what you type and what the agent prints.
   way. The preview before sending, the hidden secrets and the approvals below don't apply to it.
 - It keeps running while the panel is closed or another project is open. **Stop** ends it, and so
   does quitting the app. **Continue the last conversation** picks up where it was.
-- Help buttons such as **Explain** only fill in the question. You press Enter.
+- Help buttons such as **Explain** start the agent with that question. If it is already running, they
+  only type the question, and you press Enter.
+- **Suggest a message** writes a simple message from the names of the changed files, without any AI.
+  With a key or a free AI, the assistant writes it, and **Use this message** puts it in the box.
 - If agents may connect (under **More**, **Advanced**), Claude Code started here can also see the window and ask for
   your approval in it. Codex has to be connected there once.
 - F6 leaves the terminal with the keyboard. The button with two arrows makes the panel larger.

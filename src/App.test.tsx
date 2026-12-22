@@ -395,7 +395,12 @@ test("the assistant shows what it will send, and its suggestion still needs appr
       leftOut: [".env"],
       question: "Suggest a commit",
     }),
-    send_question: () => ({ text: "You fixed totals.", sources: ["cart.js"], hasAction: true }),
+    send_question: () => ({
+      text: "You fixed totals.",
+      sources: ["cart.js"],
+      hasAction: true,
+      message: "Fix totals",
+    }),
     propose_suggestion: () => ({ ...proposal, requester: { kind: "assistant" } }),
   });
   const user = await openProject();
@@ -407,18 +412,40 @@ test("the assistant shows what it will send, and its suggestion still needs appr
   expect(calls).not.toContain("send_question");
 
   await user.click(screen.getByRole("button", { name: "Send" }));
+  await user.click(await screen.findByRole("button", { name: "Use this message" }));
+  expect(screen.getByLabelText("What did you change?")).toHaveValue("Fix totals");
   await user.click(await screen.findByRole("button", { name: "Look at the suggested step" }));
   expect(await screen.findByRole("dialog")).toHaveTextContent("The AI assistant suggested this.");
   expect(calls).not.toContain("approve_action");
 });
 
+test("suggests a message at once, without any AI", async () => {
+  const change = (path: string, kind: string) => ({
+    path,
+    previousPath: null,
+    kind,
+    tracked: true,
+  });
+  answers.read_project = () => ({
+    ...project,
+    changes: [change("src/a.ts", "new"), change("src/b.ts", "edited"), change("c.ts", "edited")],
+  });
+  const user = await openProject();
+  await user.click(await screen.findByRole("button", { name: "Suggest a message" }));
+  expect(screen.getByLabelText("What did you change?")).toHaveValue("Add a.ts, edit b.ts and c.ts");
+  expect(calls).not.toContain("start_question");
+  expect(screen.getByRole("button", { name: "Commit 3 files" })).toBeEnabled();
+});
+
 test("the person's own agent answers in the same panel, without a key", async () => {
   const typed: unknown[] = [];
+  const started: unknown[] = [];
   let output: { onmessage: (bytes: ArrayBuffer) => void } | undefined;
   mockIPC((command, payload) => {
     calls.push(command);
     if (command === "type_to_agent") typed.push(payload);
     if (command === "start_agent") {
+      started.push(payload);
       output = (payload as { output: typeof output }).output;
       expect(payload).toMatchObject({
         folder: project.folder,
@@ -443,10 +470,10 @@ test("the person's own agent answers in the same panel, without a key", async ()
   await user.click(start);
   await screen.findByRole("button", { name: "Stop" });
 
-  // Closing the panel leaves it running, and a help button only fills in the question.
+  // Closing the panel leaves it running, and a help button then only types the question.
   await user.click(screen.getByRole("button", { name: "Close the assistant" }));
-  await user.click(await screen.findByRole("button", { name: "Suggest a message" }));
-  await user.click(await screen.findByRole("button", { name: "Fill in" }));
+  await user.click(await screen.findByRole("button", { name: "What next?" }));
+  await expect.poll(() => typed.length).toBe(1);
   expect(calls.filter((name) => name === "start_agent")).toHaveLength(1);
   expect(calls).not.toContain("start_question");
   expect(typed).toHaveLength(1);
@@ -456,6 +483,14 @@ test("the person's own agent answers in the same panel, without a key", async ()
   expect(calls).toContain("stop_agent");
   output?.onmessage(new ArrayBuffer(0));
   expect(await screen.findByText("Claude Code has ended.")).toBeVisible();
+
+  // When it isn't running, one click on a help button starts it with the question.
+  await user.click(screen.getByRole("button", { name: "What next?" }));
+  await expect.poll(() => started.length).toBe(2);
+  expect(started[0]).toMatchObject({ question: undefined });
+  expect((started[1] as { question: string }).question).toMatch(/\w+/);
+  await screen.findByRole("button", { name: "Stop" });
+  expect(started).toHaveLength(2);
   const { violations } = await axe.run(document.body, {
     rules: { "color-contrast": { enabled: false } },
   });

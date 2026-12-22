@@ -41,6 +41,8 @@ type State = {
   managingKeys: boolean;
   /** Set while the assistant is open. Each new question gets a new number. */
   asking: { number: number; about: About; question: string } | null;
+  /** What was done, for the box on the Now tab. Kept here so that the assistant can fill it in. */
+  commitMessage: string;
   /** Whether the list of accounts is open. */
   managingAccounts: boolean;
   /** A folder that could be turned into a project, after it failed to open as one. */
@@ -69,9 +71,12 @@ type State = {
   loadKeys: () => Promise<void>;
   manageKeys: (open: boolean) => void;
   ask: (about: About, question: string) => void;
+  /** The question of a help button has been passed on. */
+  asked: () => void;
   closeAssistant: () => void;
   talkTo: (talker: Talker) => void;
   widen: (wide: boolean) => void;
+  writeMessage: (commitMessage: string) => void;
   reviewSuggestion: (conversation: number) => Promise<void>;
   loadLabels: () => Promise<void>;
   setLabel: (folder: string, label: string) => Promise<void>;
@@ -122,7 +127,9 @@ export const useStore = create<State>()((set, get) => {
     } catch (error) {
       stale = api.toAppError(error).message;
     }
-    return { project, stale, viewing: null };
+    // A message belongs to the project it was written for.
+    const commitMessage = get().project?.folder === project.folder ? get().commitMessage : "";
+    return { project, stale, viewing: null, commitMessage };
   }
 
   return {
@@ -147,6 +154,7 @@ export const useStore = create<State>()((set, get) => {
     managingAgents: false,
     managingKeys: false,
     asking: null,
+    commitMessage: "",
     managingAccounts: false,
     plainFolder: null,
     snapshots: localStorage.getItem(SNAPSHOTS_OFF) === null,
@@ -203,6 +211,7 @@ export const useStore = create<State>()((set, get) => {
     closeProject: () => {
       set({
         project: null,
+        commitMessage: "",
         viewing: null,
         asking: null,
         wide: false,
@@ -257,12 +266,17 @@ export const useStore = create<State>()((set, get) => {
     manageKeys: (managingKeys) => set({ managingKeys }),
     ask: (about, question) =>
       set({ asking: { number: (get().asking?.number ?? 0) + 1, about, question } }),
+    asked: () => {
+      const { asking } = get();
+      if (asking) set({ asking: { ...asking, question: "" } });
+    },
     closeAssistant: () => set({ asking: null, wide: false }),
     talkTo: (talker) => {
       localStorage.setItem(TALKER, talker);
       set({ talker });
     },
     widen: (wide) => set({ wide }),
+    writeMessage: (commitMessage) => set({ commitMessage }),
     reviewSuggestion: (conversation) =>
       attempt(async () => {
         afterApproval = undefined;

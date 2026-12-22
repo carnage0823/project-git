@@ -79,11 +79,13 @@ impl From<Size> for PtySize {
 
 impl Terminals {
     /// Starts an agent in a folder. `show` gets everything it prints, and nothing at the end.
+    #[allow(clippy::too_many_arguments, reason = "the choices of one click")]
     pub fn start(
         &self,
         folder: &Path,
         program: Program,
         resume: bool,
+        question: Option<&str>,
         link: Option<Link>,
         size: Size,
         show: impl Fn(Vec<u8>) + Send + 'static,
@@ -93,6 +95,10 @@ impl Terminals {
         command.env("PATH", &path);
         if resume {
             command.args(program.continuing());
+        }
+        // Before the other arguments, because `--mcp-config` takes everything that follows it.
+        if let Some(question) = question.map(as_argument).filter(|text| !text.is_empty()) {
+            command.arg(question);
         }
         if let (Program::ClaudeCode, Some(link)) = (program, link) {
             let server = serde_json::json!({
@@ -203,6 +209,14 @@ impl Terminals {
     fn lock(&self) -> MutexGuard<'_, HashMap<u64, Session>> {
         lock(&self.sessions)
     }
+}
+
+/// File names in a question must not turn into options, or into commands on Windows, where some
+/// agents are started by a script.
+fn as_argument(question: &str) -> String {
+    let special = |c: char| c.is_control() || (cfg!(windows) && "\"%&|<>^!()".contains(c));
+    let text: String = question.chars().map(|c| if special(c) { ' ' } else { c }).collect();
+    text.trim_start_matches(|c: char| c == '-' || c.is_whitespace()).trim_end().into()
 }
 
 /// The agents that are installed on this computer.
@@ -355,6 +369,12 @@ mod tests {
         terminals.stop_all();
         wait(&second, "");
         assert!(terminals.lock().is_empty());
+    }
+
+    #[test]
+    fn a_question_is_never_an_option() {
+        assert_eq!(as_argument("--version\u{1b}[201~ a\nb "), "version [201~ a b");
+        assert_eq!(as_argument("Explain this. (a-b.ts)"), "Explain this. (a-b.ts)");
     }
 
     #[test]

@@ -166,7 +166,16 @@ type GuideProps = { project: Overview; installed: AgentProgram[] };
 
 /** Asks a model. Shows what will be sent first, and can only suggest changes. */
 function Guide({ project, installed }: GuideProps) {
-  const { asking, manageKeys, keys, reviewSuggestion, busy, talkTo } = useStore();
+  const {
+    asking,
+    manageKeys,
+    keys,
+    reviewSuggestion,
+    busy,
+    talkTo,
+    writeMessage,
+    show: showTab,
+  } = useStore();
   const [answering, setAnswering] = useState<AiKey | null>(null);
   const [about, setAbout] = useState<About>(asking?.about ?? { kind: "project" });
   const [question, setQuestion] = useState(asking?.question ?? "");
@@ -287,6 +296,16 @@ function Guide({ project, installed }: GuideProps) {
                 <p className="text-xs break-words text-muted">
                   Based on: {message.reply.sources.join(", ")}
                 </p>
+              )}
+              {message.reply.message && (
+                <Button
+                  onClick={() => {
+                    writeMessage(message.reply.message ?? "");
+                    showTab("now");
+                  }}
+                >
+                  Use this message
+                </Button>
               )}
               {message.reply.hasAction &&
                 index === messages.length - 1 &&

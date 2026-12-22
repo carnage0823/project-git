@@ -233,7 +233,9 @@ fn installed_agents() -> Vec<Program> {
     terminal::installed()
 }
 
-/// Starts the person's own agent in a terminal inside the window. Only a click leads here.
+/// Starts the person's own agent in a terminal inside the window. Only a click leads here, and
+/// `question` is the one on the button that was clicked.
+#[allow(clippy::too_many_arguments, reason = "each is a field of the window's message")]
 /// `output` gets everything it prints, then an empty message once it has ended.
 #[tauri::command(async)]
 fn start_agent(
@@ -242,6 +244,7 @@ fn start_agent(
     folder: &Path,
     program: Program,
     resume: bool,
+    question: Option<String>,
     size: Size,
     output: Channel<InvokeResponseBody>,
 ) -> Result<u64> {
@@ -251,7 +254,7 @@ fn start_agent(
         // Sending only fails while the window is closing.
         let _ = output.send(InvokeResponseBody::Raw(bytes));
     };
-    terminals.start(folder, program, resume, agents.link()?, size, show)
+    terminals.start(folder, program, resume, question.as_deref(), agents.link()?, size, show)
 }
 
 #[tauri::command]

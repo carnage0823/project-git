@@ -315,11 +315,12 @@ export const startAgent = (
   folder: string,
   program: AgentProgram,
   resume: boolean,
+  question: string | undefined,
   size: Size,
   show: (bytes: ArrayBuffer) => void,
 ) => {
   const output = new Channel<ArrayBuffer>(show);
-  return invoke<number>("start_agent", { folder, program, resume, size, output });
+  return invoke<number>("start_agent", { folder, program, resume, question, size, output });
 };
 export const typeToAgent = (id: number, text: string) =>
   invoke<void>("type_to_agent", { id, text });
@@ -380,7 +381,13 @@ export type Draft = {
   question: string;
 };
 
-export type Reply = { text: string; sources: string[]; hasAction: boolean };
+export type Reply = {
+  text: string;
+  sources: string[];
+  hasAction: boolean;
+  /** The message, if it suggests a commit. */
+  message: string | null;
+};
 
 export const listKeys = () => invoke<KeyList>("list_keys");
 export const addKey = (label: string, provider: Provider | null, secret: string) =>

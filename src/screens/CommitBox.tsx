@@ -5,12 +5,12 @@ import { AskButton } from "../ui/AskButton";
 import { Button } from "../ui/Button";
 import { ChangeList } from "../ui/ChangeList";
 import { Empty, Section } from "../ui/Section";
-import { count } from "../words";
+import { count, describe } from "../words";
 
 /** Uncommitted changes, and what can be done with them. */
 export function CommitBox({ project }: { project: Overview }) {
-  const { propose, busy } = useStore();
-  const [message, setMessage] = useState("");
+  const { propose, busy, talker, keys, commitMessage: message, writeMessage } = useStore();
+  const usesKey = talker === "key" && keys.chosen !== null;
   // Remembers what was left out, so that new changes are included by themselves.
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
   const { changes, unfinished } = project;
@@ -25,7 +25,7 @@ export function CommitBox({ project }: { project: Overview }) {
 
   function commit(event: FormEvent) {
     event.preventDefault();
-    void propose({ type: "commit", message, paths: chosen }, () => setMessage(""));
+    void propose({ type: "commit", message, paths: chosen }, () => writeMessage(""));
   }
 
   return (
@@ -82,7 +82,7 @@ export function CommitBox({ project }: { project: Overview }) {
                 id="commit-message"
                 rows={2}
                 value={message}
-                onChange={(event) => setMessage(event.target.value)}
+                onChange={(event) => writeMessage(event.target.value)}
                 placeholder="Describe it in a few words"
                 className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm placeholder:text-muted"
               />
@@ -99,12 +99,25 @@ export function CommitBox({ project }: { project: Overview }) {
                     Add to the last commit
                   </Button>
                 )}
-                <AskButton
-                  about={{ kind: "changes", paths: chosen }}
-                  question="Suggest a commit for these changes, with a clear message."
-                >
-                  Suggest a message
-                </AskButton>
+                {usesKey ? (
+                  <AskButton
+                    about={{ kind: "changes", paths: chosen }}
+                    question="Suggest a commit for these changes, with a clear message."
+                  >
+                    Suggest a message
+                  </AskButton>
+                ) : (
+                  // Made here at once: an agent in its terminal can't fill in the box.
+                  <Button
+                    look="quiet"
+                    disabled={chosen.length === 0}
+                    onClick={() =>
+                      writeMessage(describe(changes.filter(({ path }) => !left.has(path))))
+                    }
+                  >
+                    Suggest a message
+                  </Button>
+                )}
                 <Button
                   look="primary"
                   type="submit"

@@ -50,15 +50,12 @@ type Props = {
 
 /** The person's own agent, with its own sign-in, in a terminal inside the window. */
 export default function AgentPanel({ folder, program, installed }: Props) {
-  const asking = useStore((state) => state.asking);
+  const { asking, asked } = useStore();
   const key = agentKey(program, folder);
   const state = useAgentStates((states) => states[key]);
   const place = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<AppError | null>(null);
   const [starting, setStarting] = useState(false);
-  const [question, setQuestion] = useState(
-    asking?.question ? forAgent(asking.about, asking.question) : "",
-  );
   const name = programNames[program];
 
   useEffect(() => (place.current ? showAgent(place.current, key) : undefined), [key]);
@@ -75,10 +72,20 @@ export default function AgentPanel({ folder, program, installed }: Props) {
     }
   }
 
-  const start = (resume: boolean) =>
+  const start = (resume: boolean, question?: string) =>
     attempt(async () => {
-      if (place.current) await startAgent(place.current, program, folder, resume);
+      if (place.current) await startAgent(place.current, program, folder, resume, question);
     });
+
+  // A help button was pressed. A new agent gets the question at once. One that is running may be
+  // in the middle of something, so there it is only typed in.
+  useEffect(() => {
+    if (!asking?.question || (state !== "running" && !installed)) return;
+    const question = forAgent(asking.about, asking.question);
+    asked();
+    if (state === "running") suggestToAgent(key, question);
+    else void start(false, question);
+  }, [asking, installed]);
 
   return (
     <>
@@ -87,22 +94,6 @@ export default function AgentPanel({ folder, program, installed }: Props) {
           <Notice tone="danger" detail={error.detail}>
             {error.message}
           </Notice>
-        </div>
-      )}
-      {question && (
-        <div className="flex items-center gap-2 border-b border-line px-4 py-2 text-sm">
-          <p className="min-w-0 flex-1 truncate" title={question}>
-            {question}
-          </p>
-          <Button
-            disabled={state !== "running"}
-            onClick={() => {
-              suggestToAgent(key, question);
-              setQuestion("");
-            }}
-          >
-            Fill in
-          </Button>
         </div>
       )}
       {state !== "running" && (
@@ -150,7 +141,7 @@ export default function AgentPanel({ folder, program, installed }: Props) {
       />
       {state === "running" && (
         <div className="flex items-center justify-between gap-2 border-t border-line py-1 pr-2 pl-4 text-xs text-muted">
-          It keeps running if you close this panel.
+          Press Enter to send. It keeps running if you close this panel.
           <Button look="quiet" onClick={() => attempt(() => stopAgent(key))}>
             Stop
           </Button>

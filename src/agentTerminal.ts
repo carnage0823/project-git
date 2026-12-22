@@ -12,6 +12,8 @@ type Running = {
   element: HTMLElement;
   /** Null until it has started. */
   id: number | null;
+  /** To be typed in once it has started. */
+  waiting?: string;
 };
 
 const running = new Map<string, Running>();
@@ -29,6 +31,8 @@ export async function startAgent(
   program: AgentProgram,
   folder: string,
   resume: boolean,
+  /** Sent as soon as it has started. */
+  question?: string,
 ) {
   const key = agentKey(program, folder);
   forget(key);
@@ -60,12 +64,19 @@ export async function startAgent(
   const started = size();
   setState(key, "running");
   try {
-    const id = await api.startAgent(folder, program, resume, started, (bytes) => {
-      if (bytes.byteLength > 0) return terminal.write(new Uint8Array(bytes));
-      ended = true;
-      item.id = null;
-      if (running.get(key) === item) setState(key, "ended");
-    });
+    const id = await api.startAgent(
+      folder,
+      program,
+      resume,
+      question && tidy(question),
+      started,
+      (bytes) => {
+        if (bytes.byteLength > 0) return terminal.write(new Uint8Array(bytes));
+        ended = true;
+        item.id = null;
+        if (running.get(key) === item) setState(key, "ended");
+      },
+    );
     if (ended) return;
     item.id = id;
     // Sending fails only if it has just ended, which arrives above.
@@ -78,6 +89,7 @@ export async function startAgent(
     if (terminal.rows !== started.rows || terminal.cols !== started.cols) {
       void api.resizeAgent(id, size()).catch(() => {});
     }
+    if (item.waiting) terminal.paste(item.waiting);
     terminal.focus();
   } catch (error) {
     forget(key);
@@ -115,11 +127,14 @@ export async function stopAgent(key: string) {
   if (id != null) await api.stopAgent(id);
 }
 
+/** A file name could contain characters that count as key presses. */
+const tidy = (text: string) => text.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ");
+
 /** Fills in a question without sending it: the person presses Enter. */
 export function suggestToAgent(key: string, text: string) {
   const item = running.get(key);
   if (!item) return;
-  // A file name could contain characters that count as key presses.
-  item.terminal.paste(text.replace(/[\u0000-\u001f\u007f-\u009f]/g, " "));
+  if (item.id === null) item.waiting = tidy(text);
+  else item.terminal.paste(tidy(text));
   item.terminal.focus();
 }

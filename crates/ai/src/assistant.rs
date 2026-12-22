@@ -95,6 +95,8 @@ pub struct Reply {
     pub sources: Vec<String>,
     /// Whether it suggests an action. See [`Assistant::suggestion`].
     pub has_action: bool,
+    /// The message, if it suggests a commit.
+    pub message: Option<String>,
 }
 
 struct Conversation {
@@ -193,7 +195,12 @@ impl Assistant {
         conversation.suggestion = answer.action.into_action();
         let mut sources = answer.sources;
         sources.retain(|name| conversation.names.contains(name));
-        Ok(Reply { text: answer.answer, sources, has_action: conversation.suggestion.is_some() })
+        let message = match &conversation.suggestion {
+            Some(Action::Commit { message, .. }) => Some(message.clone()),
+            _ => None,
+        };
+        let has_action = conversation.suggestion.is_some();
+        Ok(Reply { text: answer.answer, sources, has_action, message })
     }
 
     fn lock(&self) -> MutexGuard<'_, BTreeMap<u64, Conversation>> {
